@@ -1,7 +1,7 @@
 import pygame
 import math
 
-CELL_SIZE = 40
+CELL_SIZE = 38
 HUD_WIDTH = 280
 
 ROBOT_COLORS = [
@@ -90,6 +90,8 @@ class Renderer:
     def _draw_trajectories(self, robots):
         for robot in robots:
             color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
+
+            # Convert grid → screen coords
             points = [
                 (
                     x * CELL_SIZE + CELL_SIZE // 2,
@@ -98,8 +100,16 @@ class Renderer:
                 for x, y in robot.history
             ]
 
+            # Dashed path
             if len(points) > 1:
                 self._draw_dashed(points, color, width=2)
+
+            # Draw numbered nodes
+            for i, (x, y) in enumerate(robot.history):
+                if i % 3 == 0:
+                    self._draw_labeled_point(
+                        x, y, color, str(robot.id)
+                    )
 
     def _draw_planned_paths(self, robots):
         for robot in robots:
@@ -107,6 +117,7 @@ class Renderer:
                 continue
 
             color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
+
             points = [
                 (
                     x * CELL_SIZE + CELL_SIZE // 2,
@@ -117,6 +128,11 @@ class Renderer:
 
             if len(points) > 1:
                 self._draw_dashed(points, color, width=1, alpha=120)
+
+            # Label future nodes with letters
+            for i, (x, y) in enumerate(robot.path[:5]):
+                label = chr(ord("A") + i)
+                self._draw_labeled_point(x, y, color, label)
 
     def _draw_robots(self, robots):
         for robot in robots:
@@ -170,7 +186,7 @@ class Renderer:
 
     def _draw_dashed(self, points, color, width=2, alpha=255):
         surface = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
-        dash_len = 6
+        dash_len = 5
 
         for i in range(len(points) - 1):
             start = points[i]
@@ -196,3 +212,12 @@ class Renderer:
                     )
 
         self.screen.blit(surface, (0, 0))
+
+    def _draw_labeled_point(self, x, y, color, label):
+        px = x * CELL_SIZE + CELL_SIZE // 2
+        py = y * CELL_SIZE + CELL_SIZE // 2
+
+        pygame.draw.circle(self.screen, color, (px, py), 6)
+
+        text = self.font.render(label, True, (0, 0, 0))
+        self.screen.blit(text, (px + 8, py - 8))
