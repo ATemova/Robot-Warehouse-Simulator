@@ -1,32 +1,38 @@
 from grid import Grid
 from robot import Robot
+from task import Task
 import time
 
 class Simulation:
     def __init__(self):
         self.grid = Grid.from_file("maps/warehouse.txt")
         self.robot = Robot(1, 1, self.grid)
-        self.target = (8, 3)
-        self.robot.set_target(self.target)
+
+        self.task = Task(pickup=(2, 1), dropoff=(8, 3))
+        self.robot.assign_task(self.task)
 
     def run(self):
-        while self.robot.position() != self.target:
+        while not self.task.completed:
             self.draw()
             self.robot.step()
             time.sleep(0.4)
 
         self.draw()
-        print("Target reached!")
+        print("Task completed!")
 
     def draw(self):
         for y in range(self.grid.height):
             row = ""
             for x in range(self.grid.width):
-                if (x, y) == self.robot.position():
+                pos = (x, y)
+                if pos == self.robot.position():
                     row += "R"
-                elif (x, y) == self.target:
-                    row += "T"
+                elif pos == self.task.pickup:
+                    row += "P"
+                elif pos == self.task.dropoff:
+                    row += "D"
                 else:
                     row += self.grid.grid[y][x]
             print(row)
+        print(f"Robot state: {self.robot.state}")
         print()
