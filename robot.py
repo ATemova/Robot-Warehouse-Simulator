@@ -15,6 +15,7 @@ class Robot:
         self.y = y
         self.grid = grid
 
+        # FSM state
         self.state = Robot.IDLE
         self.task = None
         self.path = []
@@ -23,6 +24,9 @@ class Robot:
         self.steps_taken = 0
         self.idle_time = 0
         self.tasks_completed = 0
+
+        # Trajectory history (for visualization only)
+        self.history = [(self.x, self.y)]
 
     # ---------- Task handling ----------
 
@@ -42,6 +46,7 @@ class Robot:
         if self.path:
             self.x, self.y = self.path.pop(0)
             self.steps_taken += 1
+            self.history.append(self.position())
 
         if not self.path:
             if self.state == Robot.TO_PICKUP:
