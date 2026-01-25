@@ -22,23 +22,24 @@ class Robot:
         self.state = Robot.TO_PICKUP
         self.path = bfs(self.grid, self.position(), task.pickup)
 
-    def step(self):
-        if self.state == Robot.IDLE:
-            return
+    def next_position(self):
+        if self.path:
+            return self.path[0]
+        return self.position()
 
+    def move(self):
         if self.path:
             self.x, self.y = self.path.pop(0)
-            return
 
-        # Path finished → state transition
-        if self.state == Robot.TO_PICKUP:
-            self.state = Robot.TO_DROPOFF
-            self.path = bfs(self.grid, self.position(), self.task.dropoff)
+        if not self.path:
+            if self.state == Robot.TO_PICKUP:
+                self.state = Robot.TO_DROPOFF
+                self.path = bfs(self.grid, self.position(), self.task.dropoff)
 
-        elif self.state == Robot.TO_DROPOFF:
-            self.task.completed = True
-            self.task = None
-            self.state = Robot.IDLE
+            elif self.state == Robot.TO_DROPOFF:
+                self.task.completed = True
+                self.task = None
+                self.state = Robot.IDLE
 
     def position(self):
         return self.x, self.y
