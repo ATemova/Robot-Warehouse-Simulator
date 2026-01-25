@@ -1,3 +1,5 @@
+from pathfinding import bfs
+
 class Robot:
     def __init__(self, x, y, grid):
         if not grid.is_free(x, y):
@@ -6,17 +8,14 @@ class Robot:
         self.x = x
         self.y = y
         self.grid = grid
+        self.path = []
 
-    def move(self, dx, dy):
-        new_x = self.x + dx
-        new_y = self.y + dy
+    def set_target(self, target):
+        self.path = bfs(self.grid, self.position(), target)
 
-        if self.grid.is_free(new_x, new_y):
-            self.x = new_x
-            self.y = new_y
-            return True
-
-        return False
+    def step(self):
+        if self.path:
+            self.x, self.y = self.path.pop(0)
 
     def position(self):
         return self.x, self.y
