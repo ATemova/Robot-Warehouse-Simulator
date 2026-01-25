@@ -8,11 +8,15 @@ import pygame
 
 class Simulation:
     def __init__(self):
+        # Load warehouse grid
         self.grid = Grid.from_file("maps/warehouse.txt")
 
         # Deadlock detection
         self.no_move_counter = 0
         self.DEADLOCK_THRESHOLD = 15
+
+        # Time tracking (for HUD)
+        self.time_step = 0
 
         # Robots
         self.robots = [
@@ -37,6 +41,8 @@ class Simulation:
 
     def run(self):
         while self.running:
+            self.time_step += 1
+
             # Handle window events
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -45,7 +51,7 @@ class Simulation:
             # Assign tasks to idle robots
             self.scheduler.assign_tasks(self.robots)
 
-            # --- Reservation phase ---
+            # ---------- Reservation phase ----------
             reservations = {}
             moved_any = False
 
@@ -56,13 +62,13 @@ class Simulation:
                 else:
                     robot.tick_idle()
 
-            # --- Movement phase ---
+            # ---------- Movement phase ----------
             for robots in reservations.values():
                 if len(robots) == 1:
                     robots[0].move()
                     moved_any = True
 
-            # --- Deadlock detection ---
+            # ---------- Deadlock detection ----------
             if moved_any:
                 self.no_move_counter = 0
             else:
@@ -73,8 +79,8 @@ class Simulation:
                 self.resolve_deadlock()
                 self.no_move_counter = 0
 
-            # Render
-            self.renderer.draw(self.robots, self.tasks)
+            # ---------- Render ----------
+            self.renderer.draw(self.robots, self.tasks, self.time_step)
 
             # Stop if finished
             if self.all_done():
