@@ -1,5 +1,6 @@
 from pathfinding import bfs
 
+
 class Robot:
     IDLE = "IDLE"
     TO_PICKUP = "TO_PICKUP"
@@ -23,10 +24,14 @@ class Robot:
         self.idle_time = 0
         self.tasks_completed = 0
 
+    # ---------- Task handling ----------
+
     def assign_task(self, task):
         self.task = task
         self.state = Robot.TO_PICKUP
         self.path = bfs(self.grid, self.position(), task.pickup)
+
+    # ---------- Movement & planning ----------
 
     def next_position(self):
         if self.path:
@@ -49,9 +54,28 @@ class Robot:
                 self.task = None
                 self.state = Robot.IDLE
 
+    # ---------- Deadlock support ----------
+
+    def force_replan(self):
+        if self.task is None:
+            return
+
+        if self.state == Robot.TO_PICKUP:
+            target = self.task.pickup
+        elif self.state == Robot.TO_DROPOFF:
+            target = self.task.dropoff
+        else:
+            return
+
+        self.path = bfs(self.grid, self.position(), target)
+
+    # ---------- Metrics ----------
+
     def tick_idle(self):
         if self.state == Robot.IDLE:
             self.idle_time += 1
+
+    # ---------- Utilities ----------
 
     def position(self):
         return self.x, self.y
