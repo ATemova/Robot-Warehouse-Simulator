@@ -2,8 +2,8 @@ from grid import Grid
 from robot import Robot
 from task import Task
 from scheduler import Scheduler
-import time
-import csv
+from renderer import Renderer
+import pygame
 
 class Simulation:
     def __init__(self):
@@ -15,15 +15,24 @@ class Simulation:
         ]
 
         self.scheduler = Scheduler()
-        self.scheduler.add_task(Task((2, 1), (8, 1)))
-        self.scheduler.add_task(Task((2, 3), (8, 3)))
-        self.scheduler.add_task(Task((3, 1), (7, 3)))
+        self.tasks = [
+            Task((2, 1), (8, 1)),
+            Task((2, 3), (8, 3)),
+            Task((3, 1), (7, 3)),
+        ]
 
-        self.time_step = 0
+        for t in self.tasks:
+            self.scheduler.add_task(t)
+
+        self.renderer = Renderer(self.grid)
+        self.running = True
 
     def run(self):
-        while True:
-            self.time_step += 1
+        while self.running:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    self.running = False
+
             self.scheduler.assign_tasks(self.robots)
 
             reservations = {}
@@ -38,55 +47,15 @@ class Simulation:
                 if len(robots) == 1:
                     robots[0].move()
 
-            self.draw()
-            time.sleep(0.3)
+            self.renderer.draw(self.robots, self.tasks)
 
             if self.all_done():
-                break
+                pygame.time.wait(1000)
+                self.running = False
 
-        self.export_metrics()
-        print("Simulation finished with metrics exported.")
+        pygame.quit()
 
     def all_done(self):
         if self.scheduler.task_queue:
             return False
         return all(robot.state == Robot.IDLE for robot in self.robots)
-
-    def export_metrics(self):
-        with open("metrics.csv", "w", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow([
-                "robot_id",
-                "steps_taken",
-                "idle_time",
-                "tasks_completed"
-            ])
-
-            for robot in self.robots:
-                writer.writerow([
-                    robot.id,
-                    robot.steps_taken,
-                    robot.idle_time,
-                    robot.tasks_completed
-                ])
-
-    def draw(self):
-        for y in range(self.grid.height):
-            row = ""
-            for x in range(self.grid.width):
-                pos = (x, y)
-
-                robot_here = False
-                for r in self.robots:
-                    if pos == r.position():
-                        row += "R"
-                        robot_here = True
-                        break
-
-                if not robot_here:
-                    row += self.grid.grid[y][x]
-
-            print(row)
-
-        print(f"Time step: {self.time_step}")
-        print()
