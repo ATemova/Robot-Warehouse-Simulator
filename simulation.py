@@ -3,14 +3,15 @@ from robot import Robot
 from task import Task
 from scheduler import Scheduler
 import time
+import csv
 
 class Simulation:
     def __init__(self):
         self.grid = Grid.from_file("maps/warehouse.txt")
 
         self.robots = [
-            Robot(1, 1, self.grid),
-            Robot(1, 3, self.grid),
+            Robot(1, 1, self.grid, robot_id=1),
+            Robot(1, 3, self.grid, robot_id=2),
         ]
 
         self.scheduler = Scheduler()
@@ -18,35 +19,56 @@ class Simulation:
         self.scheduler.add_task(Task((2, 3), (8, 3)))
         self.scheduler.add_task(Task((3, 1), (7, 3)))
 
+        self.time_step = 0
+
     def run(self):
         while True:
+            self.time_step += 1
             self.scheduler.assign_tasks(self.robots)
 
-            # --- Reservation phase ---
             reservations = {}
             for robot in self.robots:
-                if robot.state != robot.IDLE:
+                if robot.state != Robot.IDLE:
                     next_pos = robot.next_position()
                     reservations.setdefault(next_pos, []).append(robot)
+                else:
+                    robot.tick_idle()
 
-            # --- Movement phase ---
-            for pos, robots in reservations.items():
+            for robots in reservations.values():
                 if len(robots) == 1:
                     robots[0].move()
-                # else: collision → all wait
 
             self.draw()
-            time.sleep(0.4)
+            time.sleep(0.3)
 
             if self.all_done():
                 break
 
-        print("All tasks completed safely!")
+        self.export_metrics()
+        print("Simulation finished with metrics exported.")
 
     def all_done(self):
         if self.scheduler.task_queue:
             return False
         return all(robot.state == Robot.IDLE for robot in self.robots)
+
+    def export_metrics(self):
+        with open("metrics.csv", "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow([
+                "robot_id",
+                "steps_taken",
+                "idle_time",
+                "tasks_completed"
+            ])
+
+            for robot in self.robots:
+                writer.writerow([
+                    robot.id,
+                    robot.steps_taken,
+                    robot.idle_time,
+                    robot.tasks_completed
+                ])
 
     def draw(self):
         for y in range(self.grid.height):
@@ -66,6 +88,5 @@ class Simulation:
 
             print(row)
 
-        print("Robot states:", [r.state for r in self.robots])
-        print("Pending tasks:", len(self.scheduler.task_queue))
+        print(f"Time step: {self.time_step}")
         print()
