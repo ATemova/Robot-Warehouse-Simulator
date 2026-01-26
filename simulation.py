@@ -8,36 +8,44 @@ import pygame
 
 class Simulation:
     def __init__(self):
-        # Load warehouse grid
+        # load map
         self.grid = Grid.from_file("maps/warehouse.txt")
 
-        # Deadlock detection
+        # time & deadlock
+        self.time_step = 0
         self.no_move_counter = 0
         self.DEADLOCK_THRESHOLD = 15
 
-        # Time tracking (for HUD)
-        self.time_step = 0
-
-        # Robots
+        # robots
         self.robots = [
             Robot(1, 1, self.grid, robot_id=1),
-            Robot(1, 3, self.grid, robot_id=2),
+            Robot(2, 1, self.grid, robot_id=2),
+            Robot(3, 1, self.grid, robot_id=3),
+
+            Robot(1, 9, self.grid, robot_id=4),
+            Robot(2, 9, self.grid, robot_id=5),
+            Robot(3, 9, self.grid, robot_id=6),
         ]
 
-        # Tasks & scheduler
+        # tasks
         self.scheduler = Scheduler()
         self.tasks = [
-            Task((2, 1), (8, 1)),
-            Task((2, 3), (8, 3)),
-            Task((3, 1), (7, 3)),
+            Task((5, 1), (14, 1)),
+            Task((14, 1), (5, 1)),
+            Task((5, 9), (14, 9)),
+            Task((14, 9), (5, 9)),
+            Task((6, 4), (13, 10)),
+            Task((13, 4), (6, 10)),
         ]
 
         for task in self.tasks:
             self.scheduler.add_task(task)
 
-        # Renderer
+        # renderer
         self.renderer = Renderer(self.grid)
         self.running = True
+
+    # main loop
 
     def run(self):
         while self.running:
@@ -48,10 +56,10 @@ class Simulation:
                 if event.type == pygame.QUIT:
                     self.running = False
 
-            # Assign tasks to idle robots
+            # Assign tasks
             self.scheduler.assign_tasks(self.robots)
 
-            # ---------- Reservation phase ----------
+            # Reservation phase
             reservations = {}
             moved_any = False
 
@@ -62,32 +70,35 @@ class Simulation:
                 else:
                     robot.tick_idle()
 
-            # ---------- Movement phase ----------
+            # Movement phase
             for robots in reservations.values():
                 if len(robots) == 1:
                     robots[0].move()
                     moved_any = True
 
-            # ---------- Deadlock detection ----------
+            # Deadlock detection
             if moved_any:
                 self.no_move_counter = 0
             else:
                 self.no_move_counter += 1
 
             if self.no_move_counter >= self.DEADLOCK_THRESHOLD:
-                print("⚠️ Deadlock detected! Replanning...")
+                print("⚠️ Deadlock detected — replanning path")
                 self.resolve_deadlock()
                 self.no_move_counter = 0
 
-            # ---------- Render ----------
+            # Render 
+            # Renderer ignores HUD/time if not used
             self.renderer.draw(self.robots, self.tasks, self.time_step)
 
-            # Stop if finished
+            # Termination 
             if self.all_done():
                 pygame.time.wait(1000)
                 self.running = False
 
         pygame.quit()
+
+    # helpers
 
     def all_done(self):
         if self.scheduler.task_queue:

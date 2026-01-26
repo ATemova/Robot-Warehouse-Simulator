@@ -1,42 +1,23 @@
-import os
-
 class Grid:
-    WALL = "#"
-    FREE = "."
-
     def __init__(self, grid):
-        if not grid:
-            raise ValueError("Grid is empty. Check the warehouse map file.")
-
         self.grid = grid
         self.height = len(grid)
-        self.width = len(grid[0])
+        self.width = max(len(row) for row in grid)
 
     @classmethod
-    def from_file(cls, filepath):
-        # Resolve path relative to THIS file (grid.py)
-        base_dir = os.path.dirname(__file__)
-        full_path = os.path.join(base_dir, filepath)
+    def from_file(cls, filename):
+        with open(filename, "r") as f:
+            lines = [line.rstrip("\n") for line in f if line.strip()]
 
-        grid = []
-
-        with open(full_path, "r") as f:
-            for line in f:
-                line = line.rstrip("\n")
-                if line.strip():
-                    grid.append(list(line))
-
-        if not grid:
-            raise ValueError(f"Map file '{full_path}' is empty or invalid")
+        # Normalize rows (pad with walls if needed)
+        max_width = max(len(line) for line in lines)
+        grid = [list(line.ljust(max_width, "#")) for line in lines]
 
         return cls(grid)
 
-    def is_within_bounds(self, x, y):
-        return 0 <= x < self.width and 0 <= y < self.height
-
     def is_free(self, x, y):
-        return self.is_within_bounds(x, y) and self.grid[y][x] == self.FREE
-
-    def draw(self):
-        for row in self.grid:
-            print("".join(row))
+        if y < 0 or y >= self.height:
+            return False
+        if x < 0 or x >= self.width:
+            return False
+        return self.grid[y][x] != "#"
