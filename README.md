@@ -17,9 +17,7 @@ The project accompanies the paper:
 
 and serves as a **reproducible reference implementation** for the system described therein.
 
----
-
-## 📌 Motivation
+## Motivation
 
 Modern warehouse automation increasingly relies on fleets of autonomous mobile robots operating in shared and spatially constrained environments.  
 While many approaches emphasize optimality or learning-based coordination, **deterministic and explainable systems** remain essential in industrial and safety-critical settings.
@@ -32,9 +30,7 @@ This project focuses on:
 
 Rather than maximizing performance, the framework prioritizes **clarity, robustness, and analytical value**.
 
----
-
-## 🧠 System Overview
+## System Overview
 
 The simulation models a warehouse as a **two-dimensional grid** populated with static obstacles.  
 Robots operate as autonomous agents that execute **pickup–delivery tasks** while sharing narrow corridors and intersections.
@@ -48,43 +44,39 @@ Core characteristics:
 
 Robots are governed by finite state machines and move one grid cell per simulation step, ensuring predictable and analyzable behavior.
 
----
+## Core Components
 
-## ⚙️ Core Components
-
-### 🤖 Robot Model
+### Robot Model
 - Finite State Machine (IDLE → TO\_PICKUP → TO\_DROPOFF)
 - Discrete grid navigation
 - Local path execution with global coordination constraints
 
-### 🗺️ Environment
+### Environment
 - Grid-based warehouse loaded from text maps
 - Static obstacles and narrow corridors
 - Deterministic spatial representation
 
-### 🧭 Path Planning
+### Path Planning
 - Breadth-First Search (BFS)
 - Guarantees shortest paths in uniform-cost grids
 - Chosen for simplicity, determinism, and interpretability
 
-### 📦 Task Scheduling
+### Task Scheduling
 - Centralized scheduler
 - Assigns pending tasks to idle robots
 - Enables controlled study of coordination and congestion
 
-### 🚦 Collision Avoidance
+### Collision Avoidance
 - Reservation-based mechanism
 - Robots declare intended next cells
 - Conflicting moves are resolved deterministically
 
-### 🔁 Deadlock Detection & Recovery
+### Deadlock Detection & Recovery
 - Global progress monitoring
 - Deadlock detected when no robot advances for a fixed horizon
 - Recovery via selective path replanning
 
----
-
-## 🎨 Trajectory-Based Visualization
+## Trajectory-Based Visualization
 
 The framework includes a **research-oriented visualization** implemented in Pygame.
 
@@ -102,9 +94,7 @@ Features:
 
 This style is inspired by **multi-agent path planning and robotics simulation literature**, and is suitable for inclusion in academic figures.
 
----
-
-## 📊 Metrics & Data Collection
+## Metrics & Data Collection
 
 During execution, the simulation collects quantitative metrics per robot, including:
 
@@ -118,9 +108,7 @@ Metrics can be exported to CSV for:
 - plotting with Matplotlib
 - comparison across scenarios
 
----
-
-## ▶️ Running the Simulation
+## Running the Simulation
 
 ### 1. Create and activate a virtual environment
 ```bash
