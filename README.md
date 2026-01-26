@@ -125,3 +125,10 @@ pip install pygame
 ```bash
 python main.py
 ```
+
+## How to Cite
+
+If you use this software in academic work, please cite:
+
+Anastasija Temova,  
+*A Deterministic Multi-Robot Warehouse Simulation with Collision and Deadlock Handling*, 2026.
