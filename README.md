@@ -1,80 +1,139 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.10+-blue" />
   <img src="https://img.shields.io/badge/simulation-deterministic-purple" />
-  <img src="https://img.shields.io/badge/model-agent--based-informational" />
-  <img src="https://img.shields.io/badge/visualization-pygame-success" />
-  <img src="https://img.shields.io/badge/status-complete-brightgreen" />
+  <img src="https://img.shields.io/badge/model-multi--agent-informational" />
+  <img src="https://img.shields.io/badge/visualization-trajectory--based-success" />
+  <img src="https://img.shields.io/badge/status-research--complete-brightgreen" />
   <img src="https://img.shields.io/badge/license-MIT-orange" />
 </p>
 
-# 🤖 Robot Warehouse Simulator
+# 🤖 Deterministic Multi-Robot Warehouse Simulation
 
-A **multi-agent warehouse simulation** in which autonomous robots navigate a grid-based environment to **pick up and deliver packages**, while avoiding obstacles, collisions, and deadlocks.
+This repository contains a **deterministic, grid-based multi-robot warehouse simulation framework** developed to study **coordination, collision avoidance, and deadlock handling** in constrained environments.
 
-The project focuses on **coordination, path planning, and system robustness**, with an emphasis on **clean architecture**, **deterministic behavior**, and **research-style visualization**.
+The project accompanies the paper:
 
+> **“A Deterministic Multi-Robot Warehouse Simulation with Collision and Deadlock Handling”**
 
-## ✨ Key Features
+and serves as a **reproducible reference implementation** for the system described therein.
 
-- 🧠 **Autonomous robots** with finite state machines (FSM)
-- 🗺️ **Grid-based warehouse environment** loaded from external maps
-- 🔍 **Pathfinding** using Breadth-First Search (BFS)
-- 📦 **Task scheduling** with centralized assignment
-- 🚦 **Collision avoidance** via cell reservation
-- 🔁 **Deadlock detection and recovery** with dynamic replanning
-- 📊 **Performance metrics** (steps, idle time, completed tasks)
-- 🎨 **Advanced Pygame visualization**
-  - robot trajectories
-  - planned paths
-  - labeled waypoints
-  - HUD with live simulation state
+---
 
+## 📌 Motivation
 
-## 🎯 Project Goals
+Modern warehouse automation increasingly relies on fleets of autonomous mobile robots operating in shared and spatially constrained environments.  
+While many approaches emphasize optimality or learning-based coordination, **deterministic and explainable systems** remain essential in industrial and safety-critical settings.
 
-- Demonstrate **multi-agent coordination** in a shared environment
-- Implement **deterministic planning and execution**
-- Separate **simulation logic** from **visualization**
-- Provide **quantitative metrics** for analysis
-- Produce a **clear, research-style visual output**
+This project focuses on:
+- predictable agent behavior
+- transparent coordination mechanisms
+- reproducible experimentation
+- visual interpretability of multi-robot interactions
 
-## 🎮 Visualization
+Rather than maximizing performance, the framework prioritizes **clarity, robustness, and analytical value**.
 
-The simulator uses **Pygame** to render a large-scale, research-style view:
+---
 
-- Each robot has a **unique color**
-- **Dashed trajectories** show executed paths
-- **Dashed planned paths** indicate future intent
-- **Labeled waypoints** improve interpretability
-- A side **HUD** displays time step, task count, and robot states
+## 🧠 System Overview
 
-This visualization style is inspired by **multi-robot path planning literature**.
+The simulation models a warehouse as a **two-dimensional grid** populated with static obstacles.  
+Robots operate as autonomous agents that execute **pickup–delivery tasks** while sharing narrow corridors and intersections.
 
+Core characteristics:
 
-## 📊 Metrics & Analysis
+- **Deterministic execution** with synchronized time steps
+- **Centralized task allocation**
+- **Decentralized robot motion**
+- Explicit modeling of congestion and deadlocks
 
-During execution, the simulator collects:
+Robots are governed by finite state machines and move one grid cell per simulation step, ensuring predictable and analyzable behavior.
 
-- total steps per robot
+---
+
+## ⚙️ Core Components
+
+### 🤖 Robot Model
+- Finite State Machine (IDLE → TO\_PICKUP → TO\_DROPOFF)
+- Discrete grid navigation
+- Local path execution with global coordination constraints
+
+### 🗺️ Environment
+- Grid-based warehouse loaded from text maps
+- Static obstacles and narrow corridors
+- Deterministic spatial representation
+
+### 🧭 Path Planning
+- Breadth-First Search (BFS)
+- Guarantees shortest paths in uniform-cost grids
+- Chosen for simplicity, determinism, and interpretability
+
+### 📦 Task Scheduling
+- Centralized scheduler
+- Assigns pending tasks to idle robots
+- Enables controlled study of coordination and congestion
+
+### 🚦 Collision Avoidance
+- Reservation-based mechanism
+- Robots declare intended next cells
+- Conflicting moves are resolved deterministically
+
+### 🔁 Deadlock Detection & Recovery
+- Global progress monitoring
+- Deadlock detected when no robot advances for a fixed horizon
+- Recovery via selective path replanning
+
+---
+
+## 🎨 Trajectory-Based Visualization
+
+The framework includes a **research-oriented visualization** implemented in Pygame.
+
+Visualization design principles:
+- Emphasize **trajectories over environment semantics**
+- Reduce UI clutter
+- Support qualitative analysis of coordination patterns
+
+Features:
+- Unique color per robot
+- Dashed execution trajectories
+- Dashed planned paths
+- Sparse labeled waypoints
+- Minimalist obstacle rendering
+
+This style is inspired by **multi-agent path planning and robotics simulation literature**, and is suitable for inclusion in academic figures.
+
+---
+
+## 📊 Metrics & Data Collection
+
+During execution, the simulation collects quantitative metrics per robot, including:
+
+- total distance traveled
 - idle time
-- tasks completed
-- global simulation time
+- number of completed tasks
+- global simulation duration
 
-Metrics can be exported to CSV for further analysis and plotting.
+Metrics can be exported to CSV for:
+- post-hoc analysis
+- plotting with Matplotlib
+- comparison across scenarios
 
-## ▶️ Running the Project
+---
 
+## ▶️ Running the Simulation
+
+### 1. Create and activate a virtual environment
 ```bash
-# create and activate virtual environment
 python3 -m venv venv
 source venv/bin/activate
 ```
-# install dependencies
+
+# 2. Install dependencies
 ```bash
 pip install pygame
 ```
 
-# run simulation
+# 3. Run simulation
 ```bash
 python main.py
 ```
