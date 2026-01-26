@@ -3,111 +3,197 @@ from robot import Robot
 from task import Task
 from scheduler import Scheduler
 from renderer import Renderer
+from pathfinding import bfs
 import pygame
+import random
+import csv
+import os
 
 
 class Simulation:
-    def __init__(self):
-        # load map
-        self.grid = Grid.from_file("maps/warehouse.txt")
+    def __init__(self, map_file=None, seed=42, num_robots=6, num_tasks=6):
+        # ---------------- RANDOM SEED ----------------
+        random.seed(seed)
 
-        # time & deadlock
+        # ---------------- MAP SELECTION ----------------
+        if map_file is None:
+            map_file = random.choice([
+                "maps/warehouse_small.txt",
+                "maps/warehouse_medium.txt",
+                "maps/warehouse_dense.txt",
+            ])
+
+        self.map_name = os.path.basename(map_file).replace(".txt", "")
+        print(f"[INFO] Loaded map: {map_file}")
+
+        self.grid = Grid.from_file(map_file)
+
+        # ---------------- TIME & DEADLOCK ----------------
         self.time_step = 0
         self.no_move_counter = 0
-        self.DEADLOCK_THRESHOLD = 15
+        self.DEADLOCK_THRESHOLD = 20
 
-        # robots
+        # ---------------- FREE CELLS ----------------
+        self.free_cells = [
+            (x, y)
+            for y in range(self.grid.height)
+            for x in range(self.grid.width)
+            if self.grid.is_free(x, y)
+        ]
+
+        if len(self.free_cells) < num_robots:
+            raise RuntimeError("Not enough free cells to spawn robots")
+
+        # ---------------- ROBOTS (AUTO SPAWN) ----------------
+        spawn_cells = random.sample(self.free_cells, num_robots)
         self.robots = [
-            Robot(1, 1, self.grid, robot_id=1),
-            Robot(2, 1, self.grid, robot_id=2),
-            Robot(3, 1, self.grid, robot_id=3),
-
-            Robot(1, 9, self.grid, robot_id=4),
-            Robot(2, 9, self.grid, robot_id=5),
-            Robot(3, 9, self.grid, robot_id=6),
+            Robot(x, y, self.grid, robot_id=i + 1)
+            for i, (x, y) in enumerate(spawn_cells)
         ]
 
-        # tasks
+        print(f"[INFO] Spawned {len(self.robots)} robots")
+
+        # ---------------- TASKS ----------------
         self.scheduler = Scheduler()
-        self.tasks = [
-            Task((5, 1), (14, 1)),
-            Task((14, 1), (5, 1)),
-            Task((5, 9), (14, 9)),
-            Task((14, 9), (5, 9)),
-            Task((6, 4), (13, 10)),
-            Task((13, 4), (6, 10)),
-        ]
+        self.tasks = self._generate_tasks(num_tasks)
+
+        if not self.tasks:
+            raise RuntimeError("Failed to generate valid tasks for this map.")
 
         for task in self.tasks:
             self.scheduler.add_task(task)
 
-        # renderer
+        print(f"[INFO] Generated {len(self.tasks)} tasks")
+
+        # ---------------- RENDERER ----------------
         self.renderer = Renderer(self.grid)
         self.running = True
 
-    # main loop
+    # ================== MAIN LOOP ==================
 
-    def run(self):
+    def run(self, render=True):
+        clock = pygame.time.Clock()
+
         while self.running:
             self.time_step += 1
 
-            # Handle window events
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    self.running = False
+            if render:
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        self.running = False
 
-            # Assign tasks
+            # ---- Task assignment ----
             self.scheduler.assign_tasks(self.robots)
 
-            # Reservation phase
+            # ---- Reservation phase ----
             reservations = {}
             moved_any = False
 
             for robot in self.robots:
-                if robot.state != Robot.IDLE:
-                    next_pos = robot.next_position()
-                    reservations.setdefault(next_pos, []).append(robot)
+                if robot.state != Robot.IDLE and robot.path:
+                    reservations.setdefault(robot.next_position(), []).append(robot)
                 else:
                     robot.tick_idle()
 
-            # Movement phase
-            for robots in reservations.values():
-                if len(robots) == 1:
-                    robots[0].move()
-                    moved_any = True
+            # ---- Deterministic movement ----
+            for contenders in reservations.values():
+                winner = min(contenders, key=lambda r: r.id)
+                winner.move()
+                moved_any = True
 
-            # Deadlock detection
-            if moved_any:
-                self.no_move_counter = 0
-            else:
-                self.no_move_counter += 1
+            # ---- Deadlock detection ----
+            self.no_move_counter = 0 if moved_any else self.no_move_counter + 1
 
             if self.no_move_counter >= self.DEADLOCK_THRESHOLD:
-                print("⚠️ Deadlock detected — replanning path")
+                print("[WARN] Deadlock detected — replanning")
                 self.resolve_deadlock()
                 self.no_move_counter = 0
 
-            # Render 
-            # Renderer ignores HUD/time if not used
-            self.renderer.draw(self.robots, self.tasks, self.time_step)
+            # ---- Render ----
+            if render:
+                self.renderer.draw(self.robots, self.tasks, self.time_step)
+                clock.tick(10)
 
-            # Termination 
+            # ---- Termination ----
             if self.all_done():
-                pygame.time.wait(1000)
                 self.running = False
 
-        pygame.quit()
+        # ---- Keep window open ----
+        if render:
+            print("[INFO] Simulation finished — close window to exit")
+            while True:
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        pygame.quit()
+                        self.export_metrics()
+                        return
 
-    # helpers
+    # ================== TASK GENERATION ==================
+
+    def _generate_tasks(self, num_tasks):
+        tasks = []
+        attempts = 0
+
+        while len(tasks) < num_tasks and attempts < 4000:
+            pickup = random.choice(self.free_cells)
+            dropoff = random.choice(self.free_cells)
+
+            if pickup == dropoff:
+                attempts += 1
+                continue
+
+            # distance constraint
+            if abs(pickup[0] - dropoff[0]) + abs(pickup[1] - dropoff[1]) < 4:
+                attempts += 1
+                continue
+
+            # reachability check
+            reachable = False
+            for r in self.robots:
+                if bfs(self.grid, r.position(), pickup):
+                    reachable = True
+                    break
+
+            if reachable:
+                tasks.append(Task(pickup, dropoff))
+
+            attempts += 1
+
+        return tasks
+
+    # ================== METRICS ==================
+
+    def export_metrics(self):
+        os.makedirs("results", exist_ok=True)
+        filename = f"results/metrics_{self.map_name}.csv"
+
+        with open(filename, "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow([
+                "robot_id",
+                "steps_taken",
+                "idle_time",
+                "tasks_completed",
+            ])
+            for r in self.robots:
+                writer.writerow([
+                    r.id,
+                    r.steps_taken,
+                    r.idle_time,
+                    r.tasks_completed,
+                ])
+
+        print(f"[INFO] Metrics saved to {filename}")
+
+    # ================== HELPERS ==================
 
     def all_done(self):
-        if self.scheduler.task_queue:
-            return False
-        return all(robot.state == Robot.IDLE for robot in self.robots)
+        return not self.scheduler.task_queue and all(
+            r.state == Robot.IDLE for r in self.robots
+        )
 
     def resolve_deadlock(self):
-        for robot in self.robots:
-            if robot.state != Robot.IDLE:
-                robot.force_replan()
-                print(f"Replanned robot {robot.id}")
+        for r in self.robots:
+            if r.state != Robot.IDLE:
+                r.force_replan()
                 break

@@ -1,9 +1,13 @@
 import pygame
 import math
 
-# config
+# --------------------------------------------------
+# VISUAL CONFIG
+# --------------------------------------------------
 
-CELL_SIZE = 70
+MAX_CELL_SIZE = 70     # upper bound (for small maps)
+MIN_CELL_SIZE = 20     # lower bound (for very large maps)
+PADDING = 40           # margin to screen edges
 
 ROBOT_COLORS = [
     (230, 80, 80),
@@ -16,7 +20,9 @@ ROBOT_COLORS = [
 OBSTACLE_COLOR = (90, 90, 90)
 BACKGROUND_COLOR = (255, 255, 255)
 
-# renderer
+# --------------------------------------------------
+# RENDERER
+# --------------------------------------------------
 
 class Renderer:
     def __init__(self, grid):
@@ -26,24 +32,45 @@ class Renderer:
         self.grid = grid
         self.font = pygame.font.SysFont("consolas", 14)
 
-        self.width = grid.width * CELL_SIZE
-        self.height = grid.height * CELL_SIZE
+        # --------------------------------------------------
+        # AUTO-SCALE CELL SIZE TO SCREEN
+        # --------------------------------------------------
+
+        display_info = pygame.display.Info()
+        screen_w = display_info.current_w
+        screen_h = display_info.current_h
+
+        cell_w = (screen_w - PADDING) // grid.width
+        cell_h = (screen_h - PADDING) // grid.height
+
+        self.cell_size = max(
+            MIN_CELL_SIZE,
+            min(MAX_CELL_SIZE, cell_w, cell_h),
+        )
+
+        # Final world dimensions
+        self.width = grid.width * self.cell_size
+        self.height = grid.height * self.cell_size
 
         self.screen = pygame.display.set_mode((self.width, self.height))
         pygame.display.set_caption("Multi-Robot Trajectory Visualization")
 
         self.clock = pygame.time.Clock()
 
-    # main draw
+        print(
+            f"[INFO] Renderer initialized — "
+            f"cell_size={self.cell_size}px, "
+            f"window={self.width}x{self.height}"
+        )
+
+    # --------------------------------------------------
+    # MAIN DRAW
+    # --------------------------------------------------
 
     def draw(self, robots, tasks, time_step):
-        # White background
         self.screen.fill(BACKGROUND_COLOR)
 
-        # Draw static environment
         self._draw_obstacles()
-
-        # Draw trajectories and agents
         self._draw_trajectories(robots)
         self._draw_planned_paths(robots)
         self._draw_robots(robots)
@@ -51,46 +78,45 @@ class Renderer:
         pygame.display.flip()
         self.clock.tick(12)
 
-    # environment
+    # --------------------------------------------------
+    # ENVIRONMENT
+    # --------------------------------------------------
 
     def _draw_obstacles(self):
+        cs = self.cell_size
         for y, row in enumerate(self.grid.grid):
             for x, cell in enumerate(row):
                 if cell == "#":
                     pygame.draw.rect(
                         self.screen,
-                        (90, 90, 90),
-                        pygame.Rect(
-                            x * CELL_SIZE,
-                            y * CELL_SIZE,
-                            CELL_SIZE,
-                            CELL_SIZE,
-                        ),
+                        OBSTACLE_COLOR,
+                        pygame.Rect(x * cs, y * cs, cs, cs),
                     )
 
-    # trajectories
+    # --------------------------------------------------
+    # TRAJECTORIES
+    # --------------------------------------------------
 
     def _draw_trajectories(self, robots):
+        cs = self.cell_size
         for robot in robots:
             color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
 
             points = [
-                (
-                    x * CELL_SIZE + CELL_SIZE // 2,
-                    y * CELL_SIZE + CELL_SIZE // 2,
-                )
+                (x * cs + cs // 2, y * cs + cs // 2)
                 for x, y in robot.history
             ]
 
             if len(points) > 1:
                 self._draw_dashed(points, color, width=2)
 
-            # sparse labeled history nodes
+            # sparse labels
             for i, (x, y) in enumerate(robot.history):
                 if i % 4 == 0:
                     self._draw_labeled_point(x, y, color, str(robot.id))
 
     def _draw_planned_paths(self, robots):
+        cs = self.cell_size
         for robot in robots:
             if not robot.path:
                 continue
@@ -98,10 +124,7 @@ class Renderer:
             color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
 
             points = [
-                (
-                    x * CELL_SIZE + CELL_SIZE // 2,
-                    y * CELL_SIZE + CELL_SIZE // 2,
-                )
+                (x * cs + cs // 2, y * cs + cs // 2)
                 for x, y in robot.path
             ]
 
@@ -109,9 +132,14 @@ class Renderer:
                 self._draw_dashed(points, color, width=1, alpha=160)
                 self._draw_arrow(points[-2], points[-1], color)
 
-    # robots
+    # --------------------------------------------------
+    # ROBOTS
+    # --------------------------------------------------
 
     def _draw_robots(self, robots):
+        cs = self.cell_size
+        radius = max(3, cs // 6)
+
         for robot in robots:
             x, y = robot.position()
             color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
@@ -119,14 +147,13 @@ class Renderer:
             pygame.draw.circle(
                 self.screen,
                 color,
-                (
-                    x * CELL_SIZE + CELL_SIZE // 2,
-                    y * CELL_SIZE + CELL_SIZE // 2,
-                ),
-                5,  # small point-like robot
+                (x * cs + cs // 2, y * cs + cs // 2),
+                radius,
             )
 
-    # helpers
+    # --------------------------------------------------
+    # HELPERS
+    # --------------------------------------------------
 
     def _draw_dashed(self, points, color, width=2, alpha=255):
         surface = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
@@ -158,11 +185,11 @@ class Renderer:
         self.screen.blit(surface, (0, 0))
 
     def _draw_labeled_point(self, x, y, color, label):
-        px = x * CELL_SIZE + CELL_SIZE // 2
-        py = y * CELL_SIZE + CELL_SIZE // 2
+        cs = self.cell_size
+        px = x * cs + cs // 2
+        py = y * cs + cs // 2
 
-        pygame.draw.circle(self.screen, color, (px, py), 4)
-
+        pygame.draw.circle(self.screen, color, (px, py), max(3, cs // 8))
         text = self.font.render(label, True, (0, 0, 0))
         self.screen.blit(text, (px + 6, py - 6))
 
