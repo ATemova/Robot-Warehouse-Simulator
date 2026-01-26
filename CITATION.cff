@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: "Deterministic Multi-Robot Warehouse Simulation with Collision and Deadlock Handling"
+message: "If you use this software, please cite it as below."
+authors:
+  - family-names: Temova
+    given-names: Anastasija
+version: 1.0.0
+date-released: 2026-01-26
+license: MIT
