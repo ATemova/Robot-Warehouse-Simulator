@@ -12,7 +12,6 @@ import os
 
 class Simulation:
     def __init__(self, map_file=None, seed=42, num_robots=6, num_tasks=6):
-        # ---------------- RANDOM SEED ----------------
         random.seed(seed)
 
         # ---------------- MAP SELECTION ----------------
@@ -44,7 +43,7 @@ class Simulation:
         if len(self.free_cells) < num_robots:
             raise RuntimeError("Not enough free cells to spawn robots")
 
-        # ---------------- ROBOTS (AUTO SPAWN) ----------------
+        # ---------------- ROBOTS ----------------
         spawn_cells = random.sample(self.free_cells, num_robots)
         self.robots = [
             Robot(x, y, self.grid, robot_id=i + 1)
@@ -65,14 +64,59 @@ class Simulation:
 
         print(f"[INFO] Generated {len(self.tasks)} tasks")
 
-        # ---------------- RENDERER ----------------
-        self.renderer = Renderer(self.grid)
+        # 2D renderer initialized only if needed
+        self.renderer = None
         self.running = True
 
-    # ================== MAIN LOOP ==================
+    def step(self):
+        self.time_step += 1
 
-    def run(self, render=True):
-        clock = pygame.time.Clock()
+        # Task assignment
+        self.scheduler.assign_tasks(self.robots)
+
+        reservations = {}
+        moved_any = False
+
+        for robot in self.robots:
+            if robot.state != Robot.IDLE and robot.path:
+                reservations.setdefault(robot.next_position(), []).append(robot)
+            else:
+                robot.tick_idle()
+
+        for contenders in reservations.values():
+            winner = min(contenders, key=lambda r: r.id)
+            winner.move()
+            moved_any = True
+
+        # Deadlock detection
+        self.no_move_counter = 0 if moved_any else self.no_move_counter + 1
+
+        if self.no_move_counter >= self.DEADLOCK_THRESHOLD:
+            self.resolve_deadlock()
+            self.no_move_counter = 0
+
+    # ==================================================
+    # MAIN LOOP
+    # ==================================================
+
+    def run(self, render=True, use_3d=False):
+
+        # ---------------- 3D MODE ----------------
+        if use_3d:
+            from renderer3d import Renderer3D
+            renderer3d = Renderer3D(self.grid)
+
+            # Ursina has its own loop
+            renderer3d.attach_simulation(self)
+            renderer3d.run()
+
+            self.export_metrics()
+            return
+
+        # ---------------- 2D MODE ----------------
+        if render:
+            self.renderer = Renderer(self.grid)
+            clock = pygame.time.Clock()
 
         while self.running:
             self.time_step += 1
@@ -118,17 +162,14 @@ class Simulation:
             if self.all_done():
                 self.running = False
 
-        # ---- Keep window open ----
         if render:
-            print("[INFO] Simulation finished — close window to exit")
-            while True:
-                for event in pygame.event.get():
-                    if event.type == pygame.QUIT:
-                        pygame.quit()
-                        self.export_metrics()
-                        return
+            pygame.quit()
 
-    # ================== TASK GENERATION ==================
+        self.export_metrics()
+
+    # ==================================================
+    # TASK GENERATION
+    # ==================================================
 
     def _generate_tasks(self, num_tasks):
         tasks = []
@@ -142,12 +183,10 @@ class Simulation:
                 attempts += 1
                 continue
 
-            # distance constraint
             if abs(pickup[0] - dropoff[0]) + abs(pickup[1] - dropoff[1]) < 4:
                 attempts += 1
                 continue
 
-            # reachability check
             reachable = False
             for r in self.robots:
                 if bfs(self.grid, r.position(), pickup):
@@ -161,7 +200,9 @@ class Simulation:
 
         return tasks
 
-    # ================== METRICS ==================
+    # ==================================================
+    # METRICS
+    # ==================================================
 
     def export_metrics(self):
         os.makedirs("results", exist_ok=True)
@@ -185,7 +226,9 @@ class Simulation:
 
         print(f"[INFO] Metrics saved to {filename}")
 
-    # ================== HELPERS ==================
+    # ==================================================
+    # HELPERS
+    # ==================================================
 
     def all_done(self):
         return not self.scheduler.task_queue and all(
