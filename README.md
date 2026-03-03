@@ -2,7 +2,7 @@
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=flat-square&logo=python" />
   <img src="https://img.shields.io/badge/Simulation-Deterministic-purple?style=flat-square" />
   <img src="https://img.shields.io/badge/Model-Multi--Agent-informational?style=flat-square" />
-  <img src="https://img.shields.io/badge/Visualization-Trajectory--Based-success?style=flat-square" />
+  <img src="https://img.shields.io/badge/Visualization-Trajectory--Based-darkgreen?style=flat-square" />
   <img src="https://img.shields.io/badge/Status-Research--Complete-brightgreen?style=flat-square" />
 </p>
 
