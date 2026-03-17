@@ -1,13 +1,10 @@
 import pygame
 import math
 
-# --------------------------------------------------
-# VISUAL CONFIG
-# --------------------------------------------------
-
-MAX_CELL_SIZE = 70     # upper bound (for small maps)
-MIN_CELL_SIZE = 20     # lower bound (for very large maps)
-PADDING = 40           # margin to screen edges
+# Visual settings
+MAX_CELL_SIZE = 70
+MIN_CELL_SIZE = 20
+PADDING = 40
 
 ROBOT_COLORS = [
     (230, 80, 80),
@@ -20,9 +17,6 @@ ROBOT_COLORS = [
 OBSTACLE_COLOR = (90, 90, 90)
 BACKGROUND_COLOR = (255, 255, 255)
 
-# --------------------------------------------------
-# RENDERER
-# --------------------------------------------------
 
 class Renderer:
     def __init__(self, grid):
@@ -32,10 +26,7 @@ class Renderer:
         self.grid = grid
         self.font = pygame.font.SysFont("consolas", 14)
 
-        # --------------------------------------------------
-        # AUTO-SCALE CELL SIZE TO SCREEN
-        # --------------------------------------------------
-
+        # Auto-scale cell size to screen
         display_info = pygame.display.Info()
         screen_w = display_info.current_w
         screen_h = display_info.current_h
@@ -48,7 +39,6 @@ class Renderer:
             min(MAX_CELL_SIZE, cell_w, cell_h),
         )
 
-        # Final world dimensions
         self.width = grid.width * self.cell_size
         self.height = grid.height * self.cell_size
 
@@ -63,10 +53,6 @@ class Renderer:
             f"window={self.width}x{self.height}"
         )
 
-    # --------------------------------------------------
-    # MAIN DRAW
-    # --------------------------------------------------
-
     def draw(self, robots, tasks, time_step):
         self.screen.fill(BACKGROUND_COLOR)
 
@@ -78,10 +64,6 @@ class Renderer:
         pygame.display.flip()
         self.clock.tick(12)
 
-    # --------------------------------------------------
-    # ENVIRONMENT
-    # --------------------------------------------------
-
     def _draw_obstacles(self):
         cs = self.cell_size
         for y, row in enumerate(self.grid.grid):
@@ -92,10 +74,6 @@ class Renderer:
                         OBSTACLE_COLOR,
                         pygame.Rect(x * cs, y * cs, cs, cs),
                     )
-
-    # --------------------------------------------------
-    # TRAJECTORIES
-    # --------------------------------------------------
 
     def _draw_trajectories(self, robots):
         cs = self.cell_size
@@ -110,7 +88,7 @@ class Renderer:
             if len(points) > 1:
                 self._draw_dashed(points, color, width=2)
 
-            # sparse labels
+            # Draw sparse labels
             for i, (x, y) in enumerate(robot.history):
                 if i % 4 == 0:
                     self._draw_labeled_point(x, y, color, str(robot.id))
@@ -132,10 +110,6 @@ class Renderer:
                 self._draw_dashed(points, color, width=1, alpha=160)
                 self._draw_arrow(points[-2], points[-1], color)
 
-    # --------------------------------------------------
-    # ROBOTS
-    # --------------------------------------------------
-
     def _draw_robots(self, robots):
         cs = self.cell_size
         radius = max(3, cs // 6)
@@ -151,10 +125,7 @@ class Renderer:
                 radius,
             )
 
-    # --------------------------------------------------
-    # HELPERS
-    # --------------------------------------------------
-
+    # Drawing helpers
     def _draw_dashed(self, points, color, width=2, alpha=255):
         surface = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
         dash_len = 14

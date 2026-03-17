@@ -1,15 +1,6 @@
 from collections import deque
 
-
-def bfs(grid, start, goal):
-    """
-    Breadth-First Search on grid.
-
-    Returns:
-        list of cells from start (excluded) to goal (included)
-        or [] if unreachable.
-    """
-
+def bfs(grid, start, goal):    
     if start == goal:
         return []
 
@@ -28,13 +19,13 @@ def bfs(grid, start, goal):
         for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
             nx, ny = x + dx, y + dy
 
-            # -------- BOUNDARY CHECK --------
+            # BOUNDARY CHECK
             if nx < 0 or ny < 0:
                 continue
             if nx >= grid.width or ny >= grid.height:
                 continue
 
-            # -------- OBSTACLE CHECK --------
+            # OBSTACLE CHECK
             if not grid.is_free(nx, ny):
                 continue
 
@@ -44,11 +35,11 @@ def bfs(grid, start, goal):
                 queue.append(next_cell)
                 came_from[next_cell] = current
 
-    # -------- GOAL NOT REACHED --------
+    # GOAL NOT REACHED
     if goal not in came_from:
         return []
 
-    # -------- RECONSTRUCT PATH --------
+    # RECONSTRUCT PATH
     path = []
     cur = goal
     while cur != start:
