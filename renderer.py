@@ -1,21 +1,27 @@
 import pygame
-import math
 
-# Visual settings
-MAX_CELL_SIZE = 70
+MAX_CELL_SIZE = 60
 MIN_CELL_SIZE = 20
-PADDING = 40
+
+SIDE_PANEL_WIDTH = 220
 
 ROBOT_COLORS = [
-    (230, 80, 80),
-    (80, 160, 230),
-    (80, 200, 120),
-    (200, 160, 60),
-    (180, 100, 200),
+    (255, 99, 132),
+    (54, 162, 235),
+    (75, 192, 192),
+    (255, 206, 86),
+    (153, 102, 255),
 ]
 
-OBSTACLE_COLOR = (90, 90, 90)
-BACKGROUND_COLOR = (255, 255, 255)
+BACKGROUND_COLOR = (245, 247, 250)
+GRID_COLOR = (220, 224, 230)
+OBSTACLE_COLOR = (60, 63, 65)
+
+PICKUP_COLOR = (52, 152, 219)
+DROPOFF_COLOR = (46, 204, 113)
+
+PANEL_COLOR = (30, 30, 35)
+TEXT_COLOR = (240, 240, 240)
 
 
 class Renderer:
@@ -24,45 +30,47 @@ class Renderer:
         pygame.font.init()
 
         self.grid = grid
-        self.font = pygame.font.SysFont("consolas", 14)
 
-        # Auto-scale cell size to screen
-        display_info = pygame.display.Info()
-        screen_w = display_info.current_w
-        screen_h = display_info.current_h
+        self.font = pygame.font.SysFont("Segoe UI", 16)
+        self.big_font = pygame.font.SysFont("Segoe UI", 22, bold=True)
 
-        cell_w = (screen_w - PADDING) // grid.width
-        cell_h = (screen_h - PADDING) // grid.height
+        display = pygame.display.Info()
 
-        self.cell_size = max(
-            MIN_CELL_SIZE,
-            min(MAX_CELL_SIZE, cell_w, cell_h),
-        )
+        cell_w = (display.current_w - SIDE_PANEL_WIDTH) // grid.width
+        cell_h = display.current_h // grid.height
 
-        self.width = grid.width * self.cell_size
-        self.height = grid.height * self.cell_size
+        self.cell_size = max(MIN_CELL_SIZE, min(MAX_CELL_SIZE, cell_w, cell_h))
+
+        self.map_width = grid.width * self.cell_size
+        self.map_height = grid.height * self.cell_size
+
+        self.width = self.map_width + SIDE_PANEL_WIDTH
+        self.height = self.map_height
 
         self.screen = pygame.display.set_mode((self.width, self.height))
-        pygame.display.set_caption("Multi-Robot Trajectory Visualization")
+        pygame.display.set_caption("Multi-Agent Pathfinding")
 
         self.clock = pygame.time.Clock()
-
-        print(
-            f"[INFO] Renderer initialized — "
-            f"cell_size={self.cell_size}px, "
-            f"window={self.width}x{self.height}"
-        )
 
     def draw(self, robots, tasks, time_step):
         self.screen.fill(BACKGROUND_COLOR)
 
+        self._draw_grid()
         self._draw_obstacles()
-        self._draw_trajectories(robots)
-        self._draw_planned_paths(robots)
+        self._draw_tasks(tasks)
+        self._draw_paths(robots)
         self._draw_robots(robots)
+        self._draw_side_panel(robots, time_step)
 
         pygame.display.flip()
-        self.clock.tick(12)
+        self.clock.tick(30)
+
+    def _draw_grid(self):
+        cs = self.cell_size
+        for x in range(self.grid.width):
+            pygame.draw.line(self.screen, GRID_COLOR, (x * cs, 0), (x * cs, self.map_height))
+        for y in range(self.grid.height):
+            pygame.draw.line(self.screen, GRID_COLOR, (0, y * cs), (self.map_width, y * cs))
 
     def _draw_obstacles(self):
         cs = self.cell_size
@@ -72,116 +80,111 @@ class Renderer:
                     pygame.draw.rect(
                         self.screen,
                         OBSTACLE_COLOR,
-                        pygame.Rect(x * cs, y * cs, cs, cs),
+                        (x * cs, y * cs, cs, cs),
+                        border_radius=4
                     )
 
-    def _draw_trajectories(self, robots):
+    def _draw_tasks(self, tasks):
         cs = self.cell_size
-        for robot in robots:
-            color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
 
-            points = [
-                (x * cs + cs // 2, y * cs + cs // 2)
-                for x, y in robot.history
-            ]
+        for i, t in enumerate(tasks):
+            px, py = t.pickup
+            dx, dy = t.dropoff
 
-            if len(points) > 1:
-                self._draw_dashed(points, color, width=2)
+            status = getattr(t, "status", None)
+            completed = getattr(t, "completed", False)
 
-            # Draw sparse labels
-            for i, (x, y) in enumerate(robot.history):
-                if i % 4 == 0:
-                    self._draw_labeled_point(x, y, color, str(robot.id))
+            pickup_color = (170, 170, 170) if completed else PICKUP_COLOR
+            dropoff_color = (170, 170, 170) if completed else DROPOFF_COLOR
 
-    def _draw_planned_paths(self, robots):
+            if status == "ASSIGNED":
+                pygame.draw.line(
+                    self.screen,
+                    (180, 180, 180),
+                    (px * cs + cs // 2, py * cs + cs // 2),
+                    (dx * cs + cs // 2, dy * cs + cs // 2),
+                    2,
+                )
+
+            pickup_rect = pygame.Rect(px * cs + cs // 4, py * cs + cs // 4, cs // 2, cs // 2)
+            dropoff_rect = pygame.Rect(dx * cs + cs // 4, dy * cs + cs // 4, cs // 2, cs // 2)
+
+            pygame.draw.rect(self.screen, pickup_color, pickup_rect, border_radius=4)
+            pygame.draw.rect(self.screen, dropoff_color, dropoff_rect, border_radius=4)
+
+            label_p = self.font.render(f"P{i+1}", True, (255, 255, 255))
+            label_d = self.font.render(f"D{i+1}", True, (255, 255, 255))
+
+            self.screen.blit(label_p, label_p.get_rect(center=pickup_rect.center))
+            self.screen.blit(label_d, label_d.get_rect(center=dropoff_rect.center))
+
+    def _draw_paths(self, robots):
         cs = self.cell_size
-        for robot in robots:
-            if not robot.path:
-                continue
 
-            color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
+        for r in robots:
+            color = ROBOT_COLORS[(r.id - 1) % len(ROBOT_COLORS)]
 
-            points = [
-                (x * cs + cs // 2, y * cs + cs // 2)
-                for x, y in robot.path
-            ]
+            path = r.path if r.path else getattr(r, "last_path", [])
 
-            if len(points) > 1:
-                self._draw_dashed(points, color, width=1, alpha=160)
-                self._draw_arrow(points[-2], points[-1], color)
+            for x, y in path:
+                pygame.draw.circle(
+                    self.screen,
+                    color,
+                    (x * cs + cs // 2, y * cs + cs // 2),
+                    3,
+                )
 
     def _draw_robots(self, robots):
         cs = self.cell_size
-        radius = max(3, cs // 6)
 
-        for robot in robots:
-            x, y = robot.position()
-            color = ROBOT_COLORS[(robot.id - 1) % len(ROBOT_COLORS)]
+        for r in robots:
+            x, y = r.position()
+            color = ROBOT_COLORS[(r.id - 1) % len(ROBOT_COLORS)]
 
-            pygame.draw.circle(
-                self.screen,
-                color,
-                (x * cs + cs // 2, y * cs + cs // 2),
-                radius,
-            )
+            center = (x * cs + cs // 2, y * cs + cs // 2)
 
-    # Drawing helpers
-    def _draw_dashed(self, points, color, width=2, alpha=255):
-        surface = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
-        dash_len = 14
+            pygame.draw.circle(self.screen, (255, 255, 255), center, cs // 3)
+            pygame.draw.circle(self.screen, color, center, cs // 3 - 3)
 
-        for i in range(len(points) - 1):
-            start = points[i]
-            end = points[i + 1]
-            dist = math.dist(start, end)
-            steps = max(int(dist / dash_len), 1)
+            text = self.font.render(str(r.id), True, (255, 255, 255))
+            rect = text.get_rect(center=center)
+            self.screen.blit(text, rect)
 
-            for s in range(steps):
-                if s % 2 == 0:
-                    t1 = s / steps
-                    t2 = (s + 1) / steps
-                    x1 = start[0] + (end[0] - start[0]) * t1
-                    y1 = start[1] + (end[1] - start[1]) * t1
-                    x2 = start[0] + (end[0] - start[0]) * t2
-                    y2 = start[1] + (end[1] - start[1]) * t2
+    def _draw_side_panel(self, robots, time_step):
+        panel_x = self.map_width
 
-                    pygame.draw.line(
-                        surface,
-                        (*color, alpha),
-                        (x1, y1),
-                        (x2, y2),
-                        width,
-                    )
-
-        self.screen.blit(surface, (0, 0))
-
-    def _draw_labeled_point(self, x, y, color, label):
-        cs = self.cell_size
-        px = x * cs + cs // 2
-        py = y * cs + cs // 2
-
-        pygame.draw.circle(self.screen, color, (px, py), max(3, cs // 8))
-        text = self.font.render(label, True, (0, 0, 0))
-        self.screen.blit(text, (px + 6, py - 6))
-
-    def _draw_arrow(self, start, end, color):
-        pygame.draw.line(self.screen, color, start, end, 2)
-
-        dx = end[0] - start[0]
-        dy = end[1] - start[1]
-        length = max((dx * dx + dy * dy) ** 0.5, 1)
-
-        ux, uy = dx / length, dy / length
-        perp = (-uy, ux)
-
-        size = 10
-        p1 = (
-            end[0] - ux * size + perp[0] * size,
-            end[1] - uy * size + perp[1] * size,
-        )
-        p2 = (
-            end[0] - ux * size - perp[0] * size,
-            end[1] - uy * size - perp[1] * size,
+        pygame.draw.rect(
+            self.screen,
+            PANEL_COLOR,
+            (panel_x, 0, SIDE_PANEL_WIDTH, self.height)
         )
 
-        pygame.draw.polygon(self.screen, color, [end, p1, p2])
+        y = 20
+
+        title = self.big_font.render(f"Step: {time_step}", True, TEXT_COLOR)
+        self.screen.blit(title, (panel_x + 20, y))
+        y += 40
+
+        tasks_done = sum(r.tasks_completed for r in robots)
+        idle = sum(1 for r in robots if r.state == "IDLE")
+
+        t1 = self.font.render(f"Tasks: {tasks_done}", True, TEXT_COLOR)
+        t2 = self.font.render(f"Idle: {idle}/{len(robots)}", True, TEXT_COLOR)
+
+        self.screen.blit(t1, (panel_x + 20, y))
+        y += 25
+        self.screen.blit(t2, (panel_x + 20, y))
+        y += 40
+
+        self.screen.blit(self.font.render("Robots:", True, TEXT_COLOR), (panel_x + 20, y))
+        y += 30
+
+        for r in robots:
+            color = ROBOT_COLORS[(r.id - 1) % len(ROBOT_COLORS)]
+
+            pygame.draw.circle(self.screen, color, (panel_x + 30, y + 8), 8)
+
+            txt = self.font.render(f"Robot {r.id}", True, TEXT_COLOR)
+            self.screen.blit(txt, (panel_x + 50, y))
+
+            y += 30
