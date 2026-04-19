@@ -59,7 +59,7 @@ class Renderer3D:
         self.path_entities = {}
         self._last_path_hash = {}
 
-        # ✅ Clean minimal HUD (no panel)
+        # Clean minimal HUD (no panel)
         self._hud = Text(
             text="",
             position=(-0.85, 0.45),
