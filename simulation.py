@@ -176,6 +176,45 @@ class Simulation:
             r for r in self.robots if r.state != Robot.IDLE
         ]
 
+        occupied = {r.position(): r for r in self.robots}
+
+        # Cells the stuck robots need: their immediate next cell and their
+        # ultimate target. An idle robot parked on one of these cannot be
+        # routed around (it never moves on its own), so it must yield.
+        needed = set()
+        for r in stuck:
+            needed.add(r.next_position())
+            tgt = r.current_target()
+            if tgt is not None:
+                needed.add(tgt)
+
+        # STEP 1 -- idle-yield. Idle robots blocking a needed cell step aside
+        # to the first canonical free neighbour that is neither occupied nor
+        # itself needed. Deterministic: robots in ID order, neighbours in
+        # canonical order.
+        for idle in sorted(
+            (r for r in self.robots if r.state == Robot.IDLE),
+            key=lambda r: r.id,
+        ):
+            if idle.position() not in needed:
+                continue
+            dest = None
+            for cell in self.grid.neighbors(*idle.position()):
+                if cell not in occupied and cell not in needed:
+                    dest = cell
+                    break
+            if dest is None:  # last resort: any free unoccupied neighbour
+                for cell in self.grid.neighbors(*idle.position()):
+                    if cell not in occupied:
+                        dest = cell
+                        break
+            if dest is not None:
+                del occupied[idle.position()]
+                idle.relocate(dest)
+                occupied[dest] = idle
+
+        # STEP 2 -- temporary cell blocking for tasked robots still blocked by
+        # another robot after the yield step.
         pos_to_robot = {r.position(): r for r in self.robots}
         # Robots that are the low-ID side of a mutual swap: their contested
         # cell holds a partner that also wants to step onto them. Blocking
@@ -194,6 +233,11 @@ class Simulation:
 
         for r in sorted(stuck, key=lambda r: r.id, reverse=True):
             contested = r.next_position()
+
+            # If the contested cell was freed by the idle-yield step, the
+            # robot's existing path is fine -- do not force a needless detour.
+            if contested != r.position() and contested not in pos_to_robot:
+                continue
 
             if r.id in yielders:
                 # Break the symmetry: forbid stepping onto the partner AND
@@ -282,7 +326,9 @@ class Simulation:
 
     def collect_metrics(self):
         n = len(self.robots)
-        total_wait = sum(r.wait_time for r in self.robots)
+        waits = [r.wait_time for r in self.robots]
+        total_wait = sum(waits)
+        max_wait = max(waits) if waits else 0
         return {
             "map": self.map_name,
             "algorithm": self.algorithm,
@@ -291,6 +337,10 @@ class Simulation:
             "idle_time": sum(r.idle_time for r in self.robots),
             "wait_time": total_wait,
             "mean_wait": total_wait / n if n else 0.0,
+            # Starvation indicators: the paper reports that a single high-ID
+            # robot can account for a large share of total fleet wait.
+            "max_robot_wait": max_wait,
+            "max_wait_share": (max_wait / total_wait) if total_wait else 0.0,
             "tasks_completed": sum(r.tasks_completed for r in self.robots),
             "deadlocks": self.deadlock_events,
             "time_steps": self.time_step,

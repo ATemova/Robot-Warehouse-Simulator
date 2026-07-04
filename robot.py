@@ -143,5 +143,15 @@ class Robot:
         if self.state != Robot.IDLE:
             self.wait_time += 1
 
+    def relocate(self, cell):
+        """Step aside to an adjacent cell (idle-yield during recovery).
+
+        Counts as a move operation so the T metric stays honest, but does not
+        touch task state -- the robot remains IDLE, just parked elsewhere.
+        """
+        self.x, self.y = cell
+        self.steps_taken += 1
+        self.history.append(self.position())
+
     def position(self):
         return self.x, self.y
