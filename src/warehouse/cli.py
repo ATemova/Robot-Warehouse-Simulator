@@ -1,5 +1,5 @@
 import argparse
-from simulation import Simulation
+from .simulation import Simulation
 
 MAPS = [
     "maps/warehouse_small.txt",

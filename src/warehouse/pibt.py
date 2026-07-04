@@ -24,8 +24,8 @@ does not reproduce identical trajectories across unseeded runs.
 import random
 from collections import deque
 
-from robot import Robot
-from simulation import Simulation
+from .robot import Robot
+from .simulation import Simulation
 
 
 class PIBTSimulation(Simulation):

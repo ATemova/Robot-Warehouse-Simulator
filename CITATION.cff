@@ -1,9 +1,21 @@
 cff-version: 1.2.0
-title: "Deterministic Multi-Robot Warehouse Simulation with Collision and Deadlock Handling"
 message: "If you use this software, please cite it as below."
+title: >-
+  Deterministic Multi-Robot Warehouse Coordination Using
+  Reservation-Based Collision Avoidance and Deadlock Recovery
 authors:
   - family-names: Temova
     given-names: Anastasija
 version: 1.0.0
-date-released: 2026-01-26
+date-released: "2026-07-04"
 license: MIT
+url: "https://github.com/ATemova/Robot-Warehouse-Simulator"
+repository-code: "https://github.com/ATemova/Robot-Warehouse-Simulator"
+keywords:
+  - multi-robot systems
+  - path planning
+  - collision avoidance
+  - warehouse automation
+  - deadlock detection and recovery
+  - deterministic coordination
+  - PIBT

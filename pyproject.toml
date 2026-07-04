@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "warehouse-coordination"
+version = "1.0.0"
+description = "Deterministic multi-robot warehouse coordination simulator"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Anastasija Temova" }]
+keywords = [
+    "multi-robot systems", "path planning", "collision avoidance",
+    "warehouse automation", "deadlock recovery", "PIBT",
+]
+
+[project.optional-dependencies]
+viz = ["pygame>=2.5", "matplotlib>=3.7"]
+dev = ["pytest"]
+
+[project.urls]
+Repository = "https://github.com/ATemova/Robot-Warehouse-Simulator"
+
+[project.scripts]
+warehouse = "warehouse.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

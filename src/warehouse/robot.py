@@ -1,4 +1,4 @@
-from pathfinding import bfs, astar
+from .pathfinding import bfs, astar
 
 
 class Robot:

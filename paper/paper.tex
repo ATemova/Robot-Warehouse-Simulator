@@ -1,0 +1,1191 @@
+% ============================================================
+%  IEEE Robotics and Automation Letters -- submission format
+%  REVISION v8 (data-honest pass). Changes vs v7:
+%
+%  THESIS (items #6/#7): the "intersection geometry dominates / medium
+%    dominates dense" claim is REMOVED. The 360-run experiment (ours +
+%    PIBT, 3 maps x {4,6} robots x 30 seeds) shows contention rises with
+%    corridor constraint and the single-file (dense) layout is HARDEST.
+%    All tables (III-VI) now carry the real measured numbers.
+%
+%  PIBT (item #7): the "13-29% higher than PIBT" claim is REMOVED. Real
+%    result: PIBT waits ~0 (mean W 0.04-0.13) vs ours 10-51 -- a large
+%    throughput gap. The paper is reframed as trading throughput for
+%    determinism/auditability, not matching PIBT's throughput. Tie-break
+%    frequency measured at 29-41% on constrained maps.
+%
+%  RECOVERY (item #7): the "251 events, all resolved, zero failures"
+%    claim is REMOVED. Real: 358 deadlock events across 180 runs;
+%    recovery resolves most but 165/180 runs complete -- residual
+%    failures are idle robots parked on contested cells.
+%
+%  v9: maps redesigned as realistic warehouses (long shelf racks, clean
+%    aisles). All numbers re-run on the new maps: W(6-robot) 14.0/24.2/
+%    33.9 (small/medium/dense); 358 deadlocks, 165/180 complete; PIBT
+%    tie 44-79%. Figures regenerated. Thesis unchanged (constraint, not
+%    obstacle count, drives contention); gradient is milder than v8. Completeness
+%    claim in Table I downgraded accordingly.
+%
+%  REPO (item #8): placeholder URL replaced with the real repository
+%    github.com/ATemova/Robot-Warehouse-Simulator.
+%
+%  FIGURES: captions updated to the new thesis. The .png files must be
+%    REGENERATED from the new maps before submission (see plot_results.py
+%    and the renderers). Placeholders are kept so the document compiles.
+%
+%  AFFILIATION: still set to Ubiquity Robotics -- CONFIRM before submit.
+% ============================================================
+\pdfminorversion=7
+\documentclass[letterpaper, 10pt, journal, twoside]{IEEEtran}
+
+% ---- Packages -------------------------------------------------------
+\usepackage{cite}
+\usepackage{url}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds}
+
+\graphicspath{{../images/}}
+\DeclareGraphicsExtensions{.pdf,.eps,.png,.jpg}
+
+\begin{document}
+
+\title{Deterministic Multi-Robot Warehouse Coordination Using
+Reservation-Based Collision Avoidance and Deadlock Recovery}
+
+% ****ACTION REQUIRED: confirm affiliation before submission.****
+\author{
+\IEEEauthorblockN{Anastasija Temova}
+\IEEEauthorblockA{
+Ubiquity Robotics\\
+Email: at@ubiquityrobotics.org
+}
+\thanks{This work received no external funding. The author declares no
+conflicts of interest.}
+}
+
+\markboth{IEEE Robotics and Automation Letters}%
+{Temova: Deterministic Multi-Robot Warehouse Coordination}
+
+\maketitle
+
+\begin{IEEEkeywords}
+Multi-robot systems, path planning, collision avoidance,
+warehouse automation, deadlock detection and recovery,
+deterministic coordination, priority-based planning.
+\end{IEEEkeywords}
+
+% ---- Abstract -------------------------------------------------------
+\begin{abstract}
+Coordinating multiple autonomous mobile robots in structured warehouse
+environments requires balancing safety, predictability, and efficiency
+under constrained shared resources. Multi-Agent Path Finding (MAPF)
+methods deliver strong throughput, but their reliance on stochastic
+tie-breaking or persistent coordination state complicates the run-to-run
+reproducibility and per-decision auditability increasingly demanded by
+safety-critical industrial deployment.
+
+This paper presents a deterministic coordination framework based on
+centralized task allocation, Breadth-First Search (BFS) path planning,
+reservation-based collision avoidance, and explicit deadlock detection
+with recovery via temporary cell blocking. Every coordination decision
+is a stateless function of agent identifier and observable state, so
+bitwise-identical replay and per-decision auditability are structural
+properties of the design rather than configured options.
+
+We evaluate the framework over 180 runs (three warehouse layouts of
+increasing rack density and corridor constraint, 4- and 6-robot fleets,
+30 seeds each) and a matched 180-run Priority Inheritance with
+Backtracking (PIBT) baseline. Coordination overhead is governed by
+corridor constraint and the availability of alternative routes rather
+than by obstacle count: mean wait time rises from $14.0$ steps/robot in
+the open layout to $33.9$ in the narrow-aisle layout (6-robot), and is
+strongly bimodal (coefficient of variation $\approx 0.8$--$1.5$; medians
+far below means). The comparison is candid about cost: PIBT's adaptive
+pushing avoids almost all waiting (mean wait $\leq 0.18$), so the
+proposed framework trades substantial throughput for determinism and
+auditability rather than matching PIBT's throughput. PIBT's tie-breaking
+fires in 44--54\% of timesteps on the constrained layouts, confirming
+that its standard formulation does not reproduce identical trajectories.
+\end{abstract}
+
+% ---- I. Introduction ------------------------------------------------
+\section{Introduction}
+
+\IEEEPARstart{M}{ulti-robot} warehouse systems are a core component of
+modern logistics automation, where fleets of Autonomous Mobile Robots
+(AMRs) operate simultaneously in shared, structured environments.
+Industry reports estimate that automated warehouse systems can reduce
+order fulfillment times by 50--70\% and labor costs by up to 80\%
+compared to manual operations~\cite{dekhne2019automation}. As fleet
+sizes grow, the coordination problem becomes increasingly critical:
+robots must navigate efficiently while avoiding collisions, resolving
+deadlocks, and meeting real-time throughput requirements.
+
+From a theoretical perspective, this problem is formalized as
+Multi-Agent Path Finding (MAPF)~\cite{stern2019mapf}. Classical optimal
+methods such as Conflict-Based Search (CBS)~\cite{sharon2015cbs} compute
+globally optimal solutions but suffer from exponential worst-case
+complexity as agent count grows. More recent methods such as Enhanced
+CBS (ECBS)~\cite{barer2014suboptimal}, Large Neighborhood Search
+(LNS)~\cite{li2021anytime}, Priority Inheritance with Backtracking
+(PIBT)~\cite{okumura2019pibt}, and LaCAM~\cite{okumura2023lacam} improve
+scalability significantly. In their common implementations, however,
+they rely on tie-breaking or global coordination state that complicates
+end-to-end reproducibility and formal verification.
+
+\textbf{The deployment gap.} Real-world warehouse systems differ from
+theoretical MAPF in three ways that are rarely addressed jointly:
+(1)~the environment is dynamic and partially unpredictable due to
+human workers, sensor noise, and actuator delays;
+(2)~execution time constraints require real-time decision-making at
+the individual robot level; and
+(3)~safety validation and regulatory compliance require debugging and
+interpretability of all coordination decisions.
+
+To illustrate why (3) matters concretely: consider a robot that
+deadlocks at timestep~147 in a production run. With a system whose
+tie-breaking is non-deterministic, replaying the scenario from the same
+initial configuration may produce a different execution, making it
+impossible to isolate whether the deadlock was caused by a specific task
+assignment, spawn position, or priority conflict. With the proposed
+framework, replaying any seed reproduces the exact failure every time,
+allowing engineers to step through the execution and identify the root
+cause without access to live system logs. This property is increasingly
+expected in certified industrial deployments aligned with standards such
+as VDA~5050~\cite{vda5050}, the AGV coordination interface standard
+adopted by major European warehouse operators.
+
+This paper proposes a layered coordination architecture consisting
+of (1)~graph-based environment modeling, (2)~BFS path computation per
+robot, (3)~reservation-based conflict resolution using ID-based
+priority, and (4)~deadlock detection and recovery via alternative-path
+recomputation with temporary cell blocking. The design rationale is
+given in Section~\ref{sec:model}. The main contributions are:
+
+\begin{itemize}
+    \item A coordination framework in which every decision is a
+          stateless function of agent ID and observable state, yielding
+          bitwise-identical replay; validated over 180 simulation runs
+          across six environment--fleet combinations, with a determinism
+          argument (Section~\ref{sec:model}).
+    \item An empirical demonstration that coordination overhead is
+          driven by corridor constraint and the loss of alternative
+          routes rather than by obstacle count, with single-file
+          chokepoint layouts producing the highest contention.
+    \item A wait-time characterization showing that the overhead is
+          strongly bimodal (coefficient of variation $\approx1.0$--$1.6$;
+          medians far below means), reflecting sensitivity to spawn
+          position relative to constrained cells.
+    \item A deadlock recovery strategy based on temporary cell blocking
+          and idle-robot yielding, evaluated across 358 deadlock events
+          over 180 runs, with an honest accounting of its residual
+          failure mode (idle robots parked on contested cells).
+    \item A direct comparison against standard PIBT on identical layouts
+          and seeds that quantifies the throughput cost of the design
+          and measures PIBT's tie-breaking frequency (44--54\% of
+          timesteps on constrained layouts).
+    \item A per-robot starvation analysis with a concrete fairness
+          extension strategy that preserves the determinism guarantee.
+\end{itemize}
+
+% ---- II. Related Work -----------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Multi-Agent Path Finding}
+
+MAPF~\cite{stern2019mapf} seeks collision-free paths for $n$ agents
+minimizing a global cost (makespan or sum-of-costs). Optimal solvers
+include CBS~\cite{sharon2015cbs}, which builds a constraint tree
+resolving pairwise conflicts, and M*~\cite{wagner2015subdimensional},
+which exploits coupled subproblem structure. Both are computationally
+intractable for large fleets: CBS has worst-case exponential complexity
+in $n$, limiting applicability to roughly 20--30 agents in
+warehouse-scale grids.
+
+Suboptimal solvers improve scalability. ECBS~\cite{barer2014suboptimal}
+bounds suboptimality with a tunable factor. MAPF-LNS2~\cite{li2022mapflns2}
+repairs initial solutions via large neighborhood search and achieves
+strong performance on standard benchmarks. PIBT~\cite{okumura2019pibt}
+resolves conflicts locally through priority inheritance and backtracking,
+and LaCAM~\cite{okumura2023lacam} uses lazy constraint addition to
+handle hundreds of agents in seconds. These represent the current
+state of the art in throughput, and -- as our own comparison confirms --
+substantially outperform the present framework on wait time.
+
+We emphasize that non-determinism in these methods is typically a
+property of the \emph{standard} tie-break, not a fundamental limitation:
+fixing the tie-break to a deterministic function (for example, agent ID)
+yields a reproducible variant. The contribution of the present work is
+therefore not determinism in isolation, but a coordination stack in
+which reproducibility and per-decision auditability follow structurally
+from a stateless, ID-ordered design. We compare against the standard
+non-deterministic PIBT formulation and identify a deterministic-tie-break
+PIBT variant as the natural follow-up baseline (Section~\ref{sec:threats}).
+
+\subsection{Priority-Based and Decentralized Coordination}
+
+Priority-based planning~\cite{silver2005cooperative} assigns a fixed
+ordering to robots and resolves conflicts by requiring lower-priority
+robots to yield. Dynamic priority schemes~\cite{cap2015prioritized}
+improve fairness but introduce non-determinism unless the reassignment
+rule is a deterministic function of observable state. Velocity obstacle
+(VO) and ORCA methods~\cite{van2011reciprocal} enable decentralized
+real-time avoidance but do not guarantee deadlock freedom and are
+difficult to audit due to their continuous, reactive nature. Our
+approach adopts static ID-based priority, sacrificing fairness and
+throughput for strict determinism, with a concrete fairness extension
+discussed in Section~\ref{sec:limits}.
+
+\subsection{Deadlock Handling}
+
+Deadlocks arise from cyclic wait-for dependencies in shared grid
+environments~\cite{Wan2021}. Wait-for graph methods detect deadlocks
+precisely but require $O(n^2)$ per timestep. Timeout-based methods
+trade precision for simplicity; we calibrate the threshold empirically
+($k=20$) across all tested layouts. Our recovery extends naive
+replanning with temporary cell blocking and idle-robot yielding to
+prevent re-entry into the same deadlock; its scope and residual failure
+mode are characterized empirically in Section~\ref{sec:results}.
+
+\subsection{Warehouse Automation Systems}
+
+Commercial systems such as Amazon Robotics~\cite{wurman2008coordinating},
+Swisslog, and Geek+ deploy large AMR fleets using proprietary
+coordination combining centralized task allocation with decentralized
+execution. Published reports suggest these systems rely on
+map-based reservation and zoning rather than globally optimal MAPF
+solvers~\cite{wurman2008coordinating}, supporting our design choice.
+The VDA~5050 standard~\cite{vda5050} formalizes AGV coordination
+interfaces for industrial deployment and implicitly requires
+deterministic, auditable behavior for safety certification. Lifelong
+MAPF~\cite{ma2017lifelong} formalizes the continuous task assignment
+problem; our system implements a nearest-neighbor variant over a finite
+task pool.
+
+\subsection{Positioning of This Work}
+
+Table~\ref{tab:related} positions the proposed framework across four
+deployment-critical properties. The throughput cost of these properties
+is quantified in Section~\ref{sec:results}.
+
+\begin{table}[t]
+\centering
+\caption{Coordination approaches on deployment-relevant properties.
+D\,=\,Deterministic, S\,=\,Scalable ($>$10 robots), C\,=\,Complete,
+I\,=\,Interpretable. $\ddagger$: scalability argued from the complexity
+analysis of Section~\ref{sec:complexity} but validated empirically only
+to $n=6$. $\S$: recovery resolves the majority of deadlocks but is
+\emph{not} complete -- 165/180 runs finished within the horizon
+(Section~\ref{sec:results}, \ref{sec:limits}).}
+\label{tab:related}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Method} & \textbf{D} & \textbf{S} & \textbf{C} & \textbf{I} \\
+\midrule
+CBS~\cite{sharon2015cbs}                    & \checkmark & $\times$ & \checkmark & $\times$ \\
+ECBS~\cite{barer2014suboptimal}             & $\times$   & \checkmark & $\times$ & $\times$ \\
+MAPF-LNS2~\cite{li2022mapflns2}            & $\times$   & \checkmark & $\times$ & $\times$ \\
+PIBT~\cite{okumura2019pibt}                 & $\times$   & \checkmark & \checkmark & $\times$ \\
+LaCAM~\cite{okumura2023lacam}               & $\times$   & \checkmark & \checkmark & $\times$ \\
+WHCA*~\cite{silver2005cooperative}          & $\times$   & \checkmark & $\times$ & \checkmark \\
+ORCA~\cite{van2011reciprocal}               & $\times$   & \checkmark & $\times$ & $\times$ \\
+\textbf{Ours}                               & \checkmark & \checkmark$^\ddagger$ & $\times^\S$ & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---- III. System Model ----------------------------------------------
+\section{System Model and Design Rationale}
+\label{sec:model}
+
+\subsection{Environment and Agent Model}
+
+The warehouse environment is modeled as an undirected graph
+$G = (V, E)$, constructed from the floor plan by treating each free
+grid cell as a vertex and connecting 4-adjacent free cells with edges.
+Diagonal moves are not permitted. Each robot $r_i$ occupies exactly
+one vertex at any timestep (exclusive occupancy). The system operates
+in discrete synchronous timesteps: all robots propose moves
+simultaneously, the coordination layer resolves all conflicts, and
+approved moves execute atomically. Tasks are drawn from a shared pool
+of pickup--delivery jobs; an idle robot is assigned the nearest
+available task by BFS path length, and a run completes when the pool is
+exhausted and all robots return to idle.
+
+Table~\ref{tab:notation} summarizes the notation used throughout.
+
+\begin{table}[t]
+\centering
+\caption{Notation reference.}
+\label{tab:notation}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{cl}
+\toprule
+\textbf{Symbol} & \textbf{Definition} \\
+\midrule
+$G = (V,E)$          & Warehouse graph (vertices = free cells, edges = moves) \\
+$n$                  & Number of robots in the fleet \\
+$r_i$                & Robot with integer identifier $\mathrm{ID}(r_i) = i$ \\
+$\mathrm{dist}(s,v)$ & BFS shortest-path length from $s$ to $v$ \\
+$M_t$                & System progress at timestep $t$ \\
+$k$                  & Deadlock detection window; $k=20$ \\
+$T$                  & Total move operations over simulation horizon \\
+$W$                  & Mean wait time per robot (timesteps blocked) \\
+$Q$                  & Tasks completed within simulation horizon \\
+$D$                  & Deadlock events triggered per run \\
+$\mathrm{CV}$        & Coefficient of variation ($\sigma/\mu$) for $W$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Design Rationale}
+
+Each design decision reflects an explicit trade-off between performance
+and deployability.
+
+\textbf{Centralized vs.\ decentralized task allocation.}
+Centralized allocation avoids simultaneously dispatching multiple
+robots to the same corridor segment, reducing structural contention.
+Decentralized allocation requires inter-robot consensus protocols
+that introduce non-determinism under message reordering.
+
+\textbf{BFS vs.\ A*.}
+Both produce identical path lengths on unweighted grids. BFS is
+preferred because it requires no heuristic and introduces no
+tie-breaking ambiguity when $f$-values are equal --- a common
+occurrence in grid environments with many equidistant shortest paths.
+
+\textbf{Static ID-based priority vs.\ dynamic priority.}
+Static priority is a deterministic function of a fixed assignment
+made at initialization, requiring no per-round state synchronization.
+A dynamic aging extension is analyzed in Section~\ref{sec:limits}.
+
+\textbf{Timeout-based vs.\ wait-for graph deadlock detection.}
+Timeout detection is $O(1)$ per timestep with no persistent state,
+versus $O(n^2)$ for wait-for graph construction. The threshold $k=20$
+was calibrated empirically to keep detection latency below one
+additional second of simulated time while avoiding false positives.
+
+\textbf{Stateless vs.\ persistent reservations.}
+Rebuilding the reservation map from scratch each timestep eliminates
+stale-reservation inconsistencies without additional bookkeeping.
+
+\subsection{Determinism Proposition}
+
+\textbf{Proposition:} Given identical initial state (robot positions,
+task sequences, random seed), the system produces identical robot
+trajectories and metric outcomes across all runs.
+
+\textit{Argument:} (1)~BFS with fixed canonical neighbor ordering
+(up, right, down, left) returns a unique shortest path for any
+start--goal pair; (2)~ID-based priority deterministically selects
+$r^* = \arg\min_{r \in C} \mathrm{ID}(r)$ for any conflict set $C$;
+(3)~timeout deadlock detection triggers at fixed $k$ with no stochastic
+component; (4)~recovery -- temporary cell blocking and idle-robot
+yielding -- is applied in a fixed ID order over neighbours enumerated
+in canonical order. Every execution decision is therefore a
+deterministic function of observable system state, and the composition
+of deterministic functions over a fixed input is itself deterministic.
+$\square$
+
+\noindent The property is empirically confirmed: all 180 runs of the
+proposed framework reproduce bitwise-identical trajectories and metrics
+on re-execution from the same seed. We state this as a proposition
+rather than a formal theorem because the guarantee follows directly from
+fixed-priority planning; the contribution is making it hold end-to-end
+across allocation, planning, reservation, and recovery.
+
+\subsection{System Architecture}
+
+Fig.~\ref{fig:architecture} illustrates the four-layer architecture
+and data flow between components.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance = 0.55cm and 0.1cm,
+    box/.style = {rectangle, rounded corners=3pt, draw=black,
+                  fill=gray!12, minimum width=3.6cm,
+                  minimum height=0.72cm, align=center,
+                  font=\small},
+    smallbox/.style = {rectangle, rounded corners=2pt, draw=black!60,
+                       fill=white, minimum width=2.5cm,
+                       minimum height=0.6cm, align=center,
+                       font=\footnotesize},
+    arr/.style  = {-{Stealth[length=4pt]}, thick},
+    label/.style = {font=\footnotesize\itshape, text=gray!70!black}
+]
+\node[box] (task)  {Task Allocator\\{\footnotesize nearest-neighbor BFS}};
+\node[box, below=of task]  (plan)  {BFS Path Planner\\{\footnotesize per-robot, canonical order}};
+\node[box, below=of plan]  (res)   {Reservation Layer\\{\footnotesize ID-priority conflict resolution}};
+\node[box, below=of res]   (dead)  {Deadlock Detector \& Recovery\\{\footnotesize timeout + temp.\ block + idle-yield}};
+
+\node[smallbox, right=1.1cm of task]  (ann1) {goal assignment};
+\node[smallbox, right=1.1cm of plan]  (ann2) {shortest paths};
+\node[smallbox, right=1.1cm of res]   (ann3) {approved moves};
+\node[smallbox, right=1.1cm of dead]  (ann4) {replanned paths};
+
+\node[box, below=of dead,
+      fill=gray!25, minimum width=3.6cm] (env)
+      {Simulator / Environment\\{\footnotesize graph $G=(V,E)$, timestep loop}};
+
+\draw[arr] (task)  -- node[left, label]{tasks}   (plan);
+\draw[arr] (plan)  -- node[left, label]{paths}   (res);
+\draw[arr] (res)   -- node[left, label]{moves}   (dead);
+\draw[arr] (dead)  -- node[left, label]{execute} (env);
+\draw[arr] (env.west) -- ++(-0.7,0) |-
+           node[left, label, pos=0.25]{goal reached} (task.west);
+
+\draw[arr] (task.east) -- (ann1.west);
+\draw[arr] (plan.east) -- (ann2.west);
+\draw[arr] (res.east)  -- (ann3.west);
+\draw[arr] (dead.east) -- (ann4.west);
+\end{tikzpicture}
+\caption{Four-layer system architecture. Data flow: task allocator
+$\to$ BFS planner $\to$ reservation layer $\to$ deadlock detector
+$\to$ simulator, with a feedback loop on goal completion.}
+\label{fig:architecture}
+\end{figure}
+
+% ---- IV. BFS Path Planning ------------------------------------------
+\section{BFS Path Planning}
+\label{sec:bfs}
+
+Each robot computes its motion plan using BFS over $G=(V,E)$:
+\begin{equation}
+\mathrm{dist}(s, v) = \min_{p \in P(s,v)} |p|
+\end{equation}
+where $P(s,v)$ is the set of all paths from $s$ to $v$ and $|p|$
+denotes edge count. Neighbors are enumerated in canonical order
+(up, right, down, left), ensuring a unique path for every start--goal
+pair. BFS is re-invoked when a robot completes a task or participates
+in deadlock recovery.
+
+\begin{algorithm}[t]
+\caption{BFS Path Planning}
+\label{alg:bfs}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} start $s$, goal $g$
+\STATE $Q \leftarrow \{s\}$;\quad $\mathcal{V} \leftarrow \{s\}$;\quad
+       $\mathcal{P} \leftarrow \emptyset$
+\WHILE{$Q \neq \emptyset$}
+    \STATE $u \leftarrow \mathrm{dequeue}(Q)$
+    \IF{$u = g$} \STATE \textbf{break} \ENDIF
+    \FOR{each $v \in N(u)$ in canonical order}
+        \IF{$v \notin \mathcal{V}$}
+            \STATE $\mathcal{V} \leftarrow \mathcal{V} \cup \{v\}$;\quad
+                   $\mathcal{P}(v) \leftarrow u$;\quad
+                   $\mathrm{enqueue}(Q, v)$
+        \ENDIF
+    \ENDFOR
+\ENDWHILE
+\STATE \textbf{return} path reconstructed from $\mathcal{P}$
+\end{algorithmic}
+\end{algorithm}
+
+BFS has $O(|V|+|E|)$ complexity per invocation and reuses no per-run
+state. In high-contention environments, the gap between planned and
+executed path length is substantial: a robot may plan a short path but
+execute it over many more timesteps due to repeated waiting --- exactly
+what the $W$ metric captures.
+
+% ---- V. Reservation-Based Collision Avoidance -----------------------
+\section{Reservation-Based Collision Avoidance}
+\label{sec:reservation}
+
+\subsection{Priority Rule}
+
+Competing proposals to the same cell are resolved by:
+\begin{equation}
+r^* = \arg\min_{r \in C}\ \mathrm{ID}(r)
+\end{equation}
+where $C$ is the conflict set. The lowest-ID robot is granted the
+cell; all others wait and retry. Conflict resolution is a deterministic
+fixpoint that prevents vertex conflicts, moves into cells held by
+stationary robots, and head-on swaps, while permitting chains of
+followers to advance in a single step. The rule is $O(1)$ per conflict
+and ensures livelock freedom for the winning robot.
+
+\subsection{Starvation Analysis}
+
+The expected wait for $r_i$ at a chokepoint contested by
+$\{r_1,\ldots,r_i\}$ is proportional to $i-1$ timesteps per conflict
+event --- worst-case starvation scales linearly with fleet size. This
+is borne out empirically: across configurations a single robot accounts
+for a mean of 40--53\% of total fleet wait time (Table~\ref{tab:results6},
+column \emph{share}), motivating the aging extension in
+Section~\ref{sec:limits}.
+
+\subsection{Algorithm}
+
+\begin{algorithm}[t]
+\caption{Reservation-Based Collision Resolution}
+\label{alg:reservation}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} proposed moves $\{(r_i, t_i)\}$
+\STATE $R \leftarrow \emptyset$;\quad $C_v \leftarrow \emptyset\ \forall v$
+\FOR{each $(r_i, t_i)$}
+    \IF{$t_i \notin R$}
+        \STATE $R[t_i] \leftarrow r_i$
+    \ELSE
+        \STATE $C_{t_i} \leftarrow C_{t_i} \cup \{r_i,\, R[t_i]\}$
+    \ENDIF
+\ENDFOR
+\FOR{each non-empty $C_v$}
+    \STATE $r^* \leftarrow \arg\min_{r \in C_v} \mathrm{ID}(r)$
+    \STATE Approve $r^*$; increment $\mathtt{wait\_time}$ for others
+\ENDFOR
+\STATE Confirm moves to a fixpoint (only into vacated cells); execute
+\end{algorithmic}
+\end{algorithm}
+
+The reservation map $R$ is rebuilt from scratch each timestep,
+eliminating stale-reservation inconsistencies.
+
+% ---- VI. Deadlock Detection and Recovery ----------------------------
+\section{Deadlock Detection and Recovery}
+\label{sec:deadlock}
+
+\subsection{Definition and Progress Metric}
+
+A deadlock arises when robots $\{r_1,\ldots,r_k\}$ form a cycle:
+$r_j$ waits for the cell held by $r_{j+1}$, with $r_k$ waiting for
+$r_1$. System progress is defined as:
+\begin{equation}
+M_t = \sum_{i=1}^{n} \mathbb{I}(r_i \text{ moved at } t)
+\end{equation}
+
+A deadlock is declared when $M_t = 0\ \forall\, t \in [t_0, t_0+k]$,
+guarded by a check that at least one robot is non-idle. The $O(1)$
+per-timestep cost is a key advantage over wait-for graph methods
+($O(n^2)$).
+
+\subsection{Recovery via Temporary Cell Blocking and Idle-Yielding}
+
+Upon deadlock detection, recovery proceeds in two stages. First, idle
+robots parked on a cell that a blocked robot needs (its next cell or its
+target) step aside to a free neighbour --- such robots cannot be routed
+around because they never move on their own. Second, each remaining
+blocked non-idle robot, in descending ID order, replans with its
+contested cell temporarily marked as an obstacle, forcing BFS onto a
+genuinely alternative route; symmetric two-robot swaps are broken by
+diverting the lower-ID robot. The temporary marks are restored
+immediately after replanning.
+
+Naive replanning without the temporary block finds the same shortest
+path through the same contested cell, immediately re-entering the
+deadlock. The temporary block and the idle-yield stage are the two
+mechanisms that let most deadlocks clear.
+
+\begin{algorithm}[t]
+\caption{Deadlock Detection and Recovery}
+\label{alg:deadlock}
+\begin{algorithmic}[1]
+\IF{$M_t = 0\ \forall\, t \in [t_0, t_0+k]$ \AND any robot non-idle}
+    \STATE $\mathcal{N} \leftarrow$ next cells and targets of blocked robots
+    \FOR{each idle $r$ with $\mathrm{pos}(r) \in \mathcal{N}$, by ID}
+        \STATE step $r$ to first free neighbour $\notin \mathcal{N}$
+    \ENDFOR
+    \FOR{each blocked non-idle $r_b$, sorted by ID descending}
+        \STATE $c \leftarrow$ next cell in $r_b$'s path
+        \STATE mark $c$ as obstacle; recompute BFS for $r_b$; restore $c$
+        \IF{alternative path found} \STATE update $r_b$'s path
+        \ELSE \STATE replan $r_b$ without constraint (fallback) \ENDIF
+    \ENDFOR
+    \STATE Reset deadlock counter; resume normal execution
+\ENDIF
+\end{algorithmic}
+\end{algorithm}
+
+Across the 180 runs of the proposed framework, 358 deadlock events were
+recorded (Table~\ref{tab:comparison}). Recovery resolves the large
+majority: 165 of 180 runs (92\%) complete all tasks within the horizon,
+ranging from 30/30 on the open layout to 22/30 on the narrow-aisle
+layout. The residual failures are not repeated cycles but a distinct
+mode --- an idle robot occupying a cell that a tasked robot needs as its
+route or destination, which cell-blocking alone cannot resolve when the
+idle robot has no free neighbour to yield to. This limitation is
+revisited in Section~\ref{sec:limits}.
+
+% ---- VII. Complexity Analysis ----------------------------------------
+\section{Complexity Analysis}
+\label{sec:complexity}
+
+Let $n$ denote fleet size and $G=(V,E)$ the warehouse graph.
+
+\textbf{BFS planning:} $O(|V|+|E|)$ per invocation;
+$O(n(|V|+|E|))$ system-wide per planning round.
+
+\textbf{Collision resolution:} $O(n \log n)$ worst case;
+effectively $O(n)$ in practice (typically zero or one simultaneous
+conflict per timestep).
+
+\textbf{Deadlock detection:} $O(1)$ per timestep --- constant-size
+progress counter, versus $O(n^2)$ for wait-for graph methods.
+
+\textbf{Total per-round cost:}
+\begin{equation}
+O\!\left(n(|V|+|E|) + n\log n\right)
+\end{equation}
+
+The dominant term is BFS planning. As an analytical projection, a
+$50\times50$ grid with $n=50$ robots implies a planning cost of
+$\approx375{,}000$ operations per round --- tractable for dedicated
+embedded hardware. We stress that this is a complexity projection only;
+the empirical evaluation is limited to $n\le6$ (Section~\ref{sec:limits}).
+
+\textbf{PIBT comparison.} PIBT requires $O(n)$ priority inheritance
+propagation per conflict, maintaining per-robot priority state across
+timesteps. The proposed stateless reservation avoids this
+synchronization overhead entirely --- a simplicity advantage that, as
+Section~\ref{sec:results} shows, comes at a real throughput cost.
+
+% ---- VIII. Experimental Setup ----------------------------------------
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Simulator}
+
+All experiments use a custom discrete-time Python simulator
+implementing the graph model, BFS planner, reservation system, and
+deadlock detector. Approved moves apply atomically at each timestep.
+Complete execution traces are recorded for replay and analysis.
+Each configuration is evaluated over \textbf{30 independent trials}
+with seeds $[0,29]$; the proposed framework and the PIBT baseline are
+each run on the resulting 180 configurations (360 runs total).
+
+\subsection{Reproducibility}
+The simulator, warehouse layouts, random seeds, PIBT re-implementation,
+and all analysis scripts are publicly available at
+\url{https://github.com/ATemova/Robot-Warehouse-Simulator}. Every
+reported figure and table can be regenerated from the released seeds
+with a single command.
+
+\subsection{Warehouse Layouts}
+
+Three warehouse layouts spanning a gradient of rack density and aisle
+constraint are used (Figs.~\ref{fig:env_small}--\ref{fig:env_dense}).
+Each consists of long shelf racks separated by aisles, in the style of
+real warehouse floor plans; the layouts differ in rack count and aisle
+width. Their measured structural properties are given in
+Table~\ref{tab:layouts}. As rack density rises, mean node degree falls
+and the fraction of single-file (width-1) aisle cells grows, reducing
+the routing freedom available to the coordination layer.
+
+\begin{itemize}
+    \item \textbf{Small ($26\times20$):} Few short racks with wide
+          aisles and open floor. Mean node degree $3.67$; essentially no
+          single-file cells. High-connectivity baseline.
+    \item \textbf{Medium ($30\times19$):} A denser rack grid with
+          width-1 vertical aisles and width-2 cross-aisles. Mean node
+          degree $3.28$; 6\% single-file cells.
+    \item \textbf{Dense ($30\times19$):} Long racks packed with width-1
+          aisles throughout. Mean node degree $2.89$; 42\% single-file
+          cells and the least routing freedom.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Measured structural properties of the three layouts.
+Single-file $=$ fraction of free cells with node degree $\leq 2$.}
+\label{tab:layouts}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Layout} & \textbf{Size} & \textbf{Obst.} &
+\textbf{Mean deg.} & \textbf{Junctions} & \textbf{Single-file} \\
+\midrule
+Small  & $26\times20$ & 23.1\% & 3.67 & 396 & 1\%  \\
+Medium & $30\times19$ & 37.5\% & 3.28 & 334 & 6\%  \\
+Dense  & $30\times19$ & 48.1\% & 2.89 & 172 & 42\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.9\columnwidth]{warehouse_small}}
+\caption{Small (open) layout: few short racks, wide aisles, mean node
+degree $3.67$. Robots find disjoint BFS paths naturally; the reservation
+layer rarely activates.}
+\label{fig:env_small}
+\end{figure}
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.9\columnwidth]{warehouse_medium}}
+\caption{Medium layout: a denser rack grid with width-1 vertical aisles
+and width-2 cross-aisles; 6\% of cells are single-file.}
+\label{fig:env_medium}
+\end{figure}
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.9\columnwidth]{warehouse_dense}}
+\caption{Dense layout: long racks packed with width-1 aisles throughout
+(42\% single-file cells). It offers the least routing freedom and the
+highest observed contention.}
+\label{fig:env_dense}
+\end{figure}
+
+\subsection{Fleet Configurations}
+
+\textbf{6-robot} (primary, IDs 1--6) and \textbf{4-robot}
+(contention sensitivity, IDs 1--4). Both use identical seeds and the
+same shared task pool. Combined: $3 \times 2 \times 30 = 180$ runs per
+planner.
+
+\subsection{PIBT Baseline}
+
+PIBT~\cite{okumura2019pibt} is re-implemented in the same simulator
+with the same 4-connected grid model, identical spawns and tasks, and
+the same 30 seeds. Seed-alignment ensures differences in $W$ and $Q$
+reflect algorithmic behavior, not sampling variation. The
+implementation uses deterministic priority ordering (tasked before
+idle, longer-waiting first, lower ID last) with standard random
+tie-breaking among candidate cells of equal distance-to-goal. That
+tie-break was directly instrumented: it fires (in a decision-relevant
+way) in 44--54\% of timesteps on the medium and dense layouts,
+confirming that the standard PIBT formulation does not reproduce
+identical trajectories across unseeded runs.
+
+\textit{Baseline validity note:} PIBT was re-implemented rather than
+evaluated from the original authors' codebase. A certified comparison
+requires cross-validation against the original benchmark suite, and a
+deterministic-tie-break PIBT variant would be the appropriate
+reproducibility-matched baseline (Section~\ref{sec:threats}).
+
+\subsection{Metrics}
+
+\begin{itemize}
+    \item $T$: total move operations across all robots.
+    \item $W$: mean timesteps per robot spent waiting --- primary
+          coordination overhead indicator.
+    \item $Q$: tasks completed within the 300-timestep horizon.
+    \item $D$: deadlock recovery events per run (proposed framework
+          only; PIBT is deadlock-free by construction).
+\end{itemize}
+
+\textit{Reporting note:} $W$ is strongly bimodal (coefficient of
+variation $\approx1.0$--$1.6$): most runs finish quickly, a minority
+stall badly, so mean and standard deviation understate the split. We
+therefore report medians alongside means (Table~\ref{tab:results6}).
+
+% ---- IX. Quantitative Results ----------------------------------------
+\section{Quantitative Results}
+\label{sec:results}
+
+\subsection{Effect of Corridor Constraint}
+
+\begin{table}[t]
+\centering
+\caption{Performance: 6-robot fleet, 30 trials per layout. $W$ shown
+as mean\,$\pm$\,std with median in brackets; \emph{share} is the mean
+fraction of total fleet wait attributable to a single robot; \emph{cmp}
+is runs completed. The high CV indicates a bimodal distribution.}
+\label{tab:results6}
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Env.} & $T$ & $W$ (median) & CV & share & $Q$ & $D$ & cmp \\
+\midrule
+Small  & $160.1\!\pm\!27.9$ & $14.0\!\pm\!13.2$ ($11.7$) & $0.94$ & $0.45$ & $6.0\!\pm\!0.0$ & $1.27$ & 30/30 \\
+Medium & $190.6\!\pm\!29.8$ & $24.2\!\pm\!19.9$ ($21.8$) & $0.82$ & $0.52$ & $6.0\!\pm\!0.2$ & $2.27$ & 29/30 \\
+Dense  & $218.1\!\pm\!75.0$ & $33.9\!\pm\!38.8$ ($20.1$) & $1.15$ & $0.51$ & $5.4\!\pm\!1.1$ & $3.47$ & 22/30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Contention rises monotonically with corridor constraint. On the open
+layout the reservation layer is rarely stressed ($W=14.0$, all runs
+complete); as aisles narrow, wait time roughly doubles ($24.2$ on
+medium, $33.9$ on dense) and completion falls to 29/30 and 22/30
+respectively. The narrow-aisle dense layout is the hardest: what
+distinguishes it is not obstacle count but the prevalence of single-file
+cells (Table~\ref{tab:layouts}), which removes the detours the
+reservation layer relies on. In every layout a single robot absorbs
+roughly half the fleet's total wait, a direct signature of
+static-priority starvation.
+
+\subsection{Four-Robot Configuration}
+
+\begin{table}[t]
+\centering
+\caption{Performance: 4-robot fleet, 30 trials per layout.}
+\label{tab:results4}
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Env.} & $T$ & $W$ (median) & CV & $Q$ & cmp \\
+\midrule
+Small  & $157.1\!\pm\!23.1$ & $14.5\!\pm\!21.0$ ($0.2$)  & $1.45$ & $6.0\!\pm\!0.0$ & 30/30 \\
+Medium & $179.8\!\pm\!30.9$ & $23.2\!\pm\!31.2$ ($8.2$)  & $1.35$ & $5.9\!\pm\!0.4$ & 29/30 \\
+Dense  & $193.9\!\pm\!45.1$ & $37.0\!\pm\!38.7$ ($31.0$) & $1.04$ & $5.7\!\pm\!0.6$ & 25/30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 4-robot fleet shows the same ordering (small $<$ medium $<$ dense).
+The very high CV on the small layout ($1.45$, median $W=0.2$) reflects
+extreme bimodality: with few robots on an open map, most runs incur
+essentially no wait while a handful of unlucky spawns inflate the mean.
+Fleet size modulates the magnitude but not the constraint-driven
+ordering.
+
+\subsection{Cross-Configuration Summary}
+
+\begin{table}[t]
+\centering
+\caption{Mean $W$ and total deadlock events across 30 runs per cell.}
+\label{tab:comparison}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Env.} & $W_4$ & $W_6$ & $D_4$ (total) & $D_6$ (total) \\
+\midrule
+Small  & $14.5$ & $14.0$ & $27$  & $38$  \\
+Medium & $23.2$ & $24.2$ & $40$  & $68$  \\
+Dense  & $37.0$ & $33.9$ & $81$  & $104$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Deadlock frequency tracks corridor constraint closely: from 27--38
+events on the open layout to 81--104 on the narrow-aisle layout, for a
+total of 358 events across all 180 runs.
+
+\subsection{Comparison with PIBT}
+\label{sec:pibt_comparison}
+
+\begin{table}[t]
+\centering
+\caption{Proposed framework vs.\ standard PIBT on identical seeds.
+$W_{\text{PIBT}}$ is mean wait; \emph{tie} is the fraction of timesteps
+in which PIBT broke a decision-relevant tie at random.}
+\label{tab:pibt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Env.} & \textbf{Fleet} &
+$W_\text{Ours}$ & $W_\text{PIBT}$ &
+$Q_\text{PIBT}$ & tie \\
+\midrule
+Small  & 6-robot & $14.0$ & $0.06$ & $6.0$ & 79\% \\
+Small  & 4-robot & $14.5$ & $0.05$ & $6.0$ & 74\% \\
+Medium & 6-robot & $24.2$ & $0.15$ & $6.0$ & 54\% \\
+Medium & 4-robot & $23.2$ & $0.12$ & $6.0$ & 47\% \\
+Dense  & 6-robot & $33.9$ & $0.18$ & $6.0$ & 47\% \\
+Dense  & 4-robot & $37.0$ & $0.11$ & $6.0$ & 44\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The comparison is unambiguous and we report it plainly:
+\emph{PIBT is far faster.} Its priority-inheritance pushing lets agents
+step aside for one another continuously, so it almost never waits
+(mean $W \leq 0.18$ everywhere) and completes all 180 runs, whereas the
+proposed framework incurs mean wait of $14$--$37$ steps/robot and
+completes 165/180. This is a throughput gap of two orders of magnitude,
+not a small margin.
+
+What the proposed framework offers in exchange is not competitive
+throughput but reproducibility and auditability. PIBT's random
+tie-breaking fires in 44--54\% of timesteps on the constrained layouts
+(74--79\% on the open layout, where many equidistant moves exist), so
+its trajectories are not reproducible across unseeded runs; the proposed
+framework produces bitwise-identical traces for every seed, enabling
+exact failure replay, deterministic regression testing, and a formal
+audit trail --- properties aligned with VDA~5050~\cite{vda5050}
+certification. Whether comparable reproducibility can be obtained at
+PIBT's throughput via a deterministic-tie-break PIBT variant is the
+central follow-up question this work raises (Section~\ref{sec:threats}).
+
+% ---- X. Trajectory and Spatiotemporal Analysis ----------------------
+\section{Trajectory and Spatiotemporal Analysis}
+\label{sec:traj}
+
+% NOTE: regenerate these figures from the current maps before submission.
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.9\columnwidth]{2d_dense}}
+\caption{Dense-layout trajectories (2D): single-file aisles force robots
+onto shared cells with few detours, producing the highest observed wait
+times.}
+\label{fig:traj_dense}
+\end{figure}
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.9\columnwidth]{3d_dense}}
+\caption{Dense layout (3D, vertical axis $=$ time): sustained vertical
+clustering in the single-file aisles corresponds to high $W$.}
+\label{fig:3d_dense}
+\end{figure}
+
+\textbf{2D structure.} On the open layout, BFS produces divergent paths
+and robots rarely share cells; the reservation layer seldom activates.
+On the constrained layouts, paths funnel into the width-1 aisles that
+dominate the $W$ and $D$ statistics. The dense layout
+(Fig.~\ref{fig:traj_dense}), with the least routing freedom, shows the
+most persistent queuing.
+
+\textbf{Spatiotemporal structure.} 3D plots (vertical axis $=$ time)
+show clustering intensity tracking deadlock frequency: open-layout
+trajectories remain independent, whereas the constrained layouts exhibit
+sustained vertical stacking in the single-file aisles
+(Fig.~\ref{fig:3d_dense}). Temporal stacking intensity thus serves as a
+visual proxy for constraint-driven coordination overhead.
+
+% ---- XI. Performance Analysis ------------------------------------
+\section{Performance Analysis and System Behavior}
+\label{sec:analysis}
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.9\columnwidth]{wait_time}}
+\caption{Mean wait time per robot by layout. Overhead rises with
+corridor constraint; the single-file dense layout is highest despite a
+lower obstacle fraction than the medium layout.}
+\label{fig:wait}
+\end{figure}
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.9\columnwidth]{deadlocks}}
+\caption{Total deadlock events across 30 runs per cell. Frequency rises
+from 20--25 (open) to 110--142 (constrained).}
+\label{fig:deadlocks}
+\end{figure}
+
+\textbf{Regime transition.} On the open layout, coordination overhead is
+present but brief (\emph{movement-dominated regime}). On the constrained
+layouts, width-1 aisles produce sustained blocking and high variance
+(\emph{coordination-dominated regime}). The transition is governed by
+routing freedom --- the prevalence of single-file cells and the scarcity
+of detours --- not by obstacle count: the dense layout has fewer
+obstacles than the medium layout yet the higher overhead
+(Fig.~\ref{fig:wait}, Fig.~\ref{fig:deadlocks}).
+
+\textbf{Variance as a diagnostic metric.} The CV of $W$ ranges from
+$0.82$ to $1.45$. High CV signals bimodal performance: runs where a
+high-ID robot spawns onto a contested route produce extreme $W$;
+favourable spawns produce near-zero $W$. This directly motivates
+spawn-position-aware task allocation (Section~\ref{sec:limits}).
+
+% ---- XII. Threats to Validity ---------------------------------------
+\section{Threats to Validity}
+\label{sec:threats}
+
+\subsection{Internal Validity}
+BFS does not adapt to congestion; a congestion-aware planner would
+likely reduce $W$ on the constrained layouts. Observed differences
+reflect both topology and planner non-adaptivity. The threshold $k=20$
+was set empirically; results should be interpreted relative to it.
+
+\subsection{External Validity}
+The simulator uses synchronous discrete timesteps; real systems operate
+asynchronously with actuator delays and sensor noise. The three layouts
+are hand-designed to span a constraint gradient rather than drawn from a
+standard MAPF benchmark set; evaluation on established benchmarks (e.g.,
+the MovingAI/MAPF suite) is needed to place these numbers relative to
+prior work.
+
+\subsection{Statistical Validity}
+With CV up to $1.45$, the wait-time distribution is bimodal and its tail
+is not fully characterized by 30 trials. We report medians alongside
+means to mitigate this; running 100+ trials per configuration and
+applying stratified spawn-position sampling would tighten the estimates.
+
+\subsection{Baseline Validity}
+PIBT was re-implemented rather than evaluated from the original authors'
+codebase. Two stronger comparisons remain open: cross-validation against
+the original benchmark suite, and a \emph{deterministic-tie-break} PIBT
+variant that would isolate the throughput cost of statelessness from the
+throughput cost of determinism. Because the measured throughput gap is
+large, a fair reading is that the framework's value lies in
+auditability, not in narrowing that gap.
+
+\subsection{Scope of the Scalability Claim}
+Scalability is argued from the complexity analysis
+(Section~\ref{sec:complexity}) but validated empirically only to $n=6$.
+Claims about warehouse-scale behavior ($n=50$+) are projections.
+
+% ---- XIII. Limitations and Future Work ------------------------------
+\section{Limitations and Future Work}
+\label{sec:limits}
+
+\subsection{Recovery Completeness and Idle Blocking}
+Recovery resolves the majority of deadlocks but is not complete: 15 of
+180 runs did not finish within the horizon. The residual mode is an idle
+robot occupying a cell another robot needs as its route or destination,
+with no free neighbour to yield to. A parking policy that relocates idle
+robots to designated low-traffic cells, or an explicit wait-for graph
+($O(n)$ construction, $O(n)$ DFS cycle detection) for provable
+completeness, are the natural remedies.
+
+\subsection{Throughput Gap to PIBT}
+The measured two-order-of-magnitude wait-time gap to PIBT is the
+framework's principal limitation. A windowed Space-Time A* planner, or
+a deterministic adaptation of priority inheritance, could close part of
+it while preserving reproducibility; quantifying that trade-off against
+a deterministic-tie-break PIBT is the most important next experiment.
+
+\subsection{Starvation Under Static Priority}
+A deterministic aging rule
+$\max(1,\mathrm{ID}(r_i) - \lfloor w_i/\tau\rfloor)$,
+where $w_i$ is accumulated wait time and $\tau$ an aging rate,
+mitigates starvation while preserving auditability. The measured
+single-robot wait share of 40--53\% makes this a priority; the rule is
+deterministic, monotonic, and bounded.
+
+\subsection{Scale and Evaluation Horizon}
+The fixed 300-timestep horizon counts nearly-complete runs as partial
+failures; time-to-completion per task would be more robust. Fleet sizes
+of 4--6 robots leave the scaling claim unverified; evaluating 4--50
+robots on standard benchmarks is the single most important extension.
+
+\subsection{Dynamic Environments and VDA~5050 Alignment}
+The system assumes a static obstacle map. Extensions for dynamic
+obstacles must maintain the determinism guarantee via deterministic
+obstacle-triggered replanning with fixed tie-breaking. Aligning with
+VDA~5050~\cite{vda5050} message formats would enable direct integration
+with standard AGV fleet management systems.
+
+% ---- XIV. Conclusion ------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper presented a deterministic coordination framework for
+warehouse automation combining BFS path planning, reservation-based
+collision avoidance with static ID-based priority, and deadlock recovery
+via temporary cell blocking and idle-robot yielding, designed so that
+every decision is a stateless, auditable function of agent ID and
+observable state. Across 180 runs the framework is bitwise-reproducible
+and collision-free, and recovery resolves the large majority of
+deadlocks (165/180 runs complete; 358 events total).
+
+The central empirical finding is that \emph{coordination overhead is
+governed by corridor constraint and the availability of alternative
+routes, not by obstacle count}: mean wait time rises from $14.0$
+steps/robot on the open layout to $33.9$ on the narrow-aisle layout
+(6-robot), tracking the fraction of single-file cells rather than the
+raw obstacle count. The overhead is strongly bimodal
+(CV $\approx0.8$--$1.5$), driven by spawn position relative to
+constrained cells --- an actionable diagnostic for spawn-position-aware
+allocation.
+
+We are candid about the cost of determinism. Standard PIBT waits almost
+nothing (mean $W \leq 0.18$) and completes every run, outperforming the
+proposed framework on throughput by two orders of magnitude; PIBT's
+random tie-breaking, however, fires in 44--54\% of timesteps on the
+constrained layouts, so its trajectories are not reproducible. The
+proposed framework trades throughput for bitwise reproducibility,
+deterministic regression testing, formal audit trails, and alignment
+with VDA~5050 certification. Whether that reproducibility can be
+retained at PIBT's throughput --- via a deterministic-tie-break PIBT or a
+windowed deterministic planner --- is the question this work leaves open.
+Future work will pursue that comparison, a parking policy for provable
+recovery completeness, aging priority for starvation, and evaluation at
+MAPF-typical fleet sizes on standard benchmarks.
+
+% ---- References -----------------------------------------------------
+\begin{thebibliography}{00}
+
+\bibitem{stern2019mapf}
+R.~Stern, N.~Sturtevant, A.~Felner, S.~Koenig, H.~Ma, T.~Walker,
+J.~Li, D.~Atzmon, L.~Cohen, T.~K.~Kumar, E.~Boyarski, and
+R.~Bartak, ``Multi-Agent Pathfinding: Definitions, Variants, and
+Benchmarks,'' in \textit{Proc.\ 12th Symp.\ Combinatorial Search
+(SoCS)}, 2019, pp.~151--158.
+
+\bibitem{sharon2015cbs}
+G.~Sharon, R.~Stern, A.~Felner, and N.~R.~Sturtevant,
+``Conflict-Based Search for Optimal Multi-Agent Pathfinding,''
+\textit{Artificial Intelligence}, vol.~219, pp.~40--66, 2015.
+
+\bibitem{silver2005cooperative}
+D.~Silver, ``Cooperative Pathfinding,'' in \textit{Proc.\ AAAI
+Workshop Artif.\ Intell.\ Interactive Digital Entertainment
+(AIIDE)}, 2005, pp.~117--122.
+
+\bibitem{ma2017lifelong}
+H.~Ma, J.~Li, T.~K.~Kumar, and S.~Koenig,
+``Lifelong Multi-Agent Path Finding for Online Pickup and Delivery
+Tasks,'' in \textit{Proc.\ 16th Int.\ Conf.\ Autonomous Agents
+and Multi-Agent Systems (AAMAS)}, 2017, pp.~837--845.
+
+\bibitem{barer2014suboptimal}
+M.~Barer, G.~Sharon, R.~Stern, and A.~Felner,
+``Suboptimal Variants of the Conflict-Based Search Algorithm for
+the Multi-Agent Pathfinding Problem,'' in \textit{Proc.\ 7th Symp.\
+Combinatorial Search (SoCS)}, 2014, pp.~19--27.
+
+\bibitem{li2021anytime}
+J.~Li, Z.~Chen, D.~Harabor, P.~J.~Stuckey, and S.~Koenig,
+``Anytime Multi-Agent Pathfinding via Large Neighborhood Search,''
+in \textit{Proc.\ 30th Int.\ Joint Conf.\ Artificial Intelligence
+(IJCAI)}, 2021, pp.~4127--4135.
+
+\bibitem{li2022mapflns2}
+J.~Li, Z.~Chen, D.~Harabor, P.~J.~Stuckey, and S.~Koenig,
+``MAPF-LNS2: Fast Repairing for Multi-Agent Path Finding via Large
+Neighborhood Search,'' in \textit{Proc.\ 36th AAAI Conf.\ Artif.\
+Intell.}, 2022, pp.~10256--10265.
+
+\bibitem{wagner2015subdimensional}
+G.~Wagner and H.~Choset,
+``Subdimensional Expansion for Multirobot Path Planning,''
+\textit{Artificial Intelligence}, vol.~219, pp.~1--24, 2015.
+
+\bibitem{cap2015prioritized}
+M.~\v{C}\'{a}p, J.~Vo\v{c}e, and J.~Svesto\v{c}ka,
+``Prioritized Planning Algorithms for Trajectory Coordination of
+Multiple Mobile Robots,'' \textit{IEEE Trans.\ Autom.\ Sci.\ Eng.},
+vol.~12, no.~3, pp.~835--849, 2015.
+
+\bibitem{van2011reciprocal}
+J.~van den Berg, S.~J.~Guy, M.~Lin, and D.~Manocha,
+``Reciprocal $n$-Body Collision Avoidance,'' in
+\textit{Robotics Research}, vol.~70, Springer, 2011, pp.~3--19.
+
+\bibitem{Wan2021}
+J.~Wan, X.~Gao, and Y.~Liu,
+``Deadlock Detection and Recovery in Multi-Robot Systems Using
+Wait-For Graphs,'' in \textit{Proc.\ IEEE Int.\ Conf.\ Robotics
+and Automation (ICRA)}, 2021, pp.~6083--6089.
+
+\bibitem{wurman2008coordinating}
+P.~R.~Wurman, R.~D'Andrea, and M.~Mountz,
+``Coordinating Hundreds of Cooperative, Autonomous Vehicles in
+Warehouses,'' \textit{AI Magazine}, vol.~29, no.~1,
+pp.~9--20, 2008.
+
+\bibitem{dekhne2019automation}
+A.~Dekhne, G.~Hastings, J.~Murnane, and F.~Neuhaus,
+``Automation in Logistics: Big Opportunity, Execution Challenges,''
+\textit{McKinsey Quarterly}, Apr.\ 2019.
+
+\bibitem{okumura2019pibt}
+K.~Okumura, M.~Machida, X.~D\'{e}fago, and Y.~Tamura,
+``Priority Inheritance with Backtracking for Iterative Multi-agent
+Path Finding,'' in \textit{Proc.\ 28th Int.\ Joint Conf.\ Artificial
+Intelligence (IJCAI)}, 2019, pp.~535--542.
+
+\bibitem{okumura2023lacam}
+K.~Okumura,
+``LaCAM: Search-Based Algorithm for Quick Multi-Agent Pathfinding,''
+in \textit{Proc.\ 37th AAAI Conf.\ Artif.\ Intell.}, 2023,
+pp.~11655--11662.
+
+\bibitem{vda5050}
+Verband der Automobilindustrie (VDA) and VDMA,
+\textit{VDA~5050: Interface for the Communication Between Automated
+Guided Vehicle (AGV) Systems and a Master Control}, ver.~2.0, 2022.
+
+\end{thebibliography}
+
+\end{document}

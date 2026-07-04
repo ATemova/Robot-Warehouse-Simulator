@@ -1,4 +1,9 @@
-venv/
 __pycache__/
-*.pyc
-metrics.csv
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+.venv311/
+.pytest_cache/

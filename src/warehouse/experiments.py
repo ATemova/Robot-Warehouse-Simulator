@@ -1,25 +1,15 @@
-"""Experiment harness: full seed x map x fleet sweep -> metrics CSV.
+"""Experiment sweep: seed x map x fleet x planner -> metrics CSV.
 
-Reproduces the paper's experimental design deterministically:
-  3 maps  x  {4, 6} robots  x  30 seeds (0..29)  =  180 runs.
-
-Every run is headless and seeded, so the resulting CSV is fully
-reproducible. Aggregate statistics are computed by aggregate_results.py.
-
-Output goes to experiments/ so it never touches a hand-made results/
-folder.
-
-Usage:
-    python run_experiments.py                          # -> experiments/metrics.csv
-    python run_experiments.py --seeds 10 --out experiments/pilot.csv
+Deterministic and headless. This module holds the reusable logic; the
+command-line entry point is scripts/run_experiments.py.
 """
-import argparse
+import csv
 import os
 import sys
 import time
 
-from simulation import Simulation
-from pibt import PIBTSimulation
+from .simulation import Simulation
+from .pibt import PIBTSimulation
 
 MAPS = [
     "maps/warehouse_small.txt",
@@ -32,7 +22,7 @@ PLANNERS = {"ours": Simulation, "pibt": PIBTSimulation}
 
 def run_sweep(maps, fleets, seeds, algorithm, max_steps, out_path,
               planners=("ours",), quiet=True):
-    # Silence the per-step INFO/WARN prints from the simulation core.
+    """Run the full sweep and write a metrics CSV. Returns the row dicts."""
     if quiet:
         devnull = open(os.devnull, "w")
         real_stdout = sys.stdout
@@ -76,20 +66,19 @@ def run_sweep(maps, fleets, seeds, algorithm, max_steps, out_path,
                           end="", flush=True)
 
     print(f"\nFinished {total} runs in {time.time() - t0:.1f}s")
-    _write_csv(rows, out_path)
+    write_csv(rows, out_path)
     if quiet:
         devnull.close()
     return rows
 
 
-def _write_csv(rows, out_path):
-    import csv
+def write_csv(rows, out_path):
     directory = os.path.dirname(out_path)
     if directory:
         os.makedirs(directory, exist_ok=True)
 
-    # Stable column order: identifiers first, then metrics. rows may mix
-    # planners with different keys (PIBT adds tie_* ), so union all keys.
+    # Stable column order; rows may mix planners with different keys
+    # (PIBT adds tie_*), so union all keys.
     preferred = ["planner", "map", "algorithm", "robots", "seed", "completed",
                  "tasks_completed", "time_steps", "steps",
                  "wait_time", "mean_wait", "max_robot_wait", "max_wait_share",
@@ -107,25 +96,3 @@ def _write_csv(rows, out_path):
         writer.writeheader()
         writer.writerows(rows)
     print(f"Wrote {len(rows)} rows to {out_path}")
-
-
-def main():
-    p = argparse.ArgumentParser(description="Deterministic experiment sweep")
-    p.add_argument("--seeds", type=int, default=30,
-                   help="Number of seeds per configuration (0..seeds-1)")
-    p.add_argument("--algo", default="bfs", choices=["bfs", "astar"])
-    p.add_argument("--steps", type=int, default=300,
-                   help="Per-run horizon (paper uses 300)")
-    p.add_argument("--fleets", type=int, nargs="+", default=FLEETS)
-    p.add_argument("--planners", nargs="+", default=["ours", "pibt"],
-                   choices=list(PLANNERS.keys()),
-                   help="Which planners to run (default: both)")
-    p.add_argument("--out", default="experiments/metrics.csv")
-    args = p.parse_args()
-
-    run_sweep(MAPS, args.fleets, args.seeds, args.algo, args.steps, args.out,
-              planners=args.planners)
-
-
-if __name__ == "__main__":
-    main()

@@ -1,6 +1,9 @@
-# Core simulation has no third-party dependencies (pure Python stdlib).
-# The packages below are only needed for optional features:
+# Core simulation, PIBT baseline, experiment harness, and tests have NO
+# third-party dependencies (pure Python standard library). The packages
+# below are only for optional visualization / figures:
 
 pygame>=2.5      # 2D visualization (renderer.py)
-ursina>=6.0      # 3D visualization (renderer3d.py)
-matplotlib>=3.7  # plotting results (plot_results.py)
+matplotlib>=3.7  # result plots and paper figures (plot_results.py, make_figures.py)
+
+# 3D visualization (renderer3d.py) is optional and needs Python 3.10+:
+#   pip install "ursina>=5,<6"

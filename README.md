@@ -1,13 +1,12 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10+-blue?style=flat-square&logo=python" />
+  <img src="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml/badge.svg" />
+  <img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" />
+  <img src="https://img.shields.io/badge/tests-13%20passing-brightgreen?style=flat-square" />
+  <img src="https://img.shields.io/badge/Python-3.9--3.13-blue?style=flat-square&logo=python" />
   <img src="https://img.shields.io/badge/Simulation-Deterministic-purple?style=flat-square" />
-  <img src="https://img.shields.io/badge/System-Multi--Agent-informational?style=flat-square" />
-  <img src="https://img.shields.io/badge/Path%20Planning-BFS-orange?style=flat-square" />
   <img src="https://img.shields.io/badge/Coordination-Reservation%20Based-darkblue?style=flat-square" />
-  <img src="https://img.shields.io/badge/Deadlock-Detection%20%2B%20Recovery-red?style=flat-square" />
   <img src="https://img.shields.io/badge/Baseline-PIBT-teal?style=flat-square" />
   <img src="https://img.shields.io/badge/Reproducibility-Bitwise-brightgreen?style=flat-square" />
-  <img src="https://img.shields.io/badge/Status-Research%20Artifact-success?style=flat-square" />
 </p>
 
 # 🤖 Deterministic Multi-Robot Warehouse Coordination
@@ -63,22 +62,44 @@ floor plans; layouts differ in rack density and aisle width.
 ## Quick start
 
 ```bash
-pip install -r requirements.txt
+pip install -e ".[viz]"          # install the package + visualization deps
 
 # Single run with 2D visualization (pygame)
-python main.py --map maps/warehouse_medium.txt --algo bfs --robots 6
+python -m warehouse --map maps/warehouse_medium.txt --robots 6
 
 # Headless run, save per-run metrics
-python main.py --map maps/warehouse_dense.txt --no-render --output results/run.csv
+python -m warehouse --map maps/warehouse_dense.txt --no-render --output results/run.csv
 
 # Full experiment sweep: 3 maps × {4,6} robots × 30 seeds, both planners
-python run_experiments.py --planners ours pibt      # -> experiments/metrics.csv
+python scripts/run_experiments.py --planners ours pibt   # -> experiments/metrics.csv
 
 # Aggregate: per-config mean/std/median/IQR/CV + Ours-vs-PIBT comparison
-python aggregate_results.py experiments/metrics.csv
+python scripts/aggregate_results.py experiments/metrics.csv
 
 # Regenerate all paper figures from the maps and CSV
-python make_figures.py                              # -> images/
+python scripts/make_figures.py                           # -> images/
+```
+
+## Layout
+
+```
+src/warehouse/   core package (grid, planning, reservation, PIBT, recovery)
+scripts/         experiment sweep, aggregation, figures
+tests/           headless test suite (13 tests, no GUI deps)
+maps/            warehouse layouts
+paper/           LaTeX source (references ../images)
+experiments/     generated metrics CSVs
+```
+
+## Tests
+
+The headless test suite (no GUI, no third-party deps) covers the resolver
+safety cases, no-collision and determinism guarantees, the PIBT baseline,
+and the experiment harness. CI runs it on Python 3.9–3.13.
+
+```bash
+pip install -e ".[dev]"
+pytest
 ```
 
 Controls in the 3D view (`--three-d`, ursina): `SPACE` to pause/resume.

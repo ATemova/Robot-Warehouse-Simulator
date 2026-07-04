@@ -2,11 +2,11 @@ import os
 import csv
 import random
 
-from grid import Grid
-from robot import Robot
-from task import Task
-from scheduler import Scheduler
-from pathfinding import bfs, astar
+from .grid import Grid
+from .robot import Robot
+from .task import Task
+from .scheduler import Scheduler
+from .pathfinding import bfs, astar
 
 
 class Simulation:
@@ -283,7 +283,7 @@ class Simulation:
 
     def run(self, render=True, use_3d=False):
         if use_3d:
-            from renderer3d import Renderer3D
+            from .renderer3d import Renderer3D
             renderer3d = Renderer3D(self.grid)
             renderer3d.attach_simulation(self)
             renderer3d.run()
@@ -291,7 +291,7 @@ class Simulation:
 
         if render:
             import pygame
-            from renderer import Renderer
+            from .renderer import Renderer
             self.renderer = Renderer(self.grid)
             clock = pygame.time.Clock()
 
