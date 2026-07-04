@@ -53,9 +53,12 @@ Three maps span a gradient of corridor constraint (measured):
 
 | Layout | Size | Obstacle | Mean degree | Single-file cells |
 |---|---|---|---|---|
-| `small`  | 24×20 | 30.8% | 3.45 | 4%  |
-| `medium` | 30×19 | 48.1% | 2.48 | 66% |
-| `dense`  | 30×19 | 39.3% | 2.61 | 58% |
+| `small`  | 26×20 | 23.1% | 3.67 | 1%  |
+| `medium` | 30×19 | 37.5% | 3.28 | 6%  |
+| `dense`  | 30×19 | 48.1% | 2.89 | 42% |
+
+Long shelf racks separated by aisles, in the style of real warehouse
+floor plans; layouts differ in rack density and aisle width.
 
 ## Quick start
 
@@ -89,17 +92,17 @@ tie-break fraction. All exported to CSV for aggregation.
 ## Findings (180 runs per planner)
 
 - **Corridor constraint, not obstacle count, drives contention.** Mean
-  wait rises from ~11 (open) to ~38–51 (constrained). The single-file
-  `dense` layout is hardest *despite fewer obstacles* than `medium`.
-- **Overhead is bimodal** (CV ≈ 1.0–1.6): most runs finish quickly, a
+  wait (6-robot) rises from ~14 (open) to ~24 (medium) to ~34 (dense),
+  tracking the fraction of single-file aisle cells.
+- **Overhead is bimodal** (CV ≈ 0.8–1.5): most runs finish quickly, a
   minority stall — driven by spawn position relative to constrained cells.
-- **Recovery resolves most deadlocks** (489 events; 151/180 runs
+- **Recovery resolves most deadlocks** (358 events; 165/180 runs
   complete). The residual failure mode is an idle robot parked on a cell
   another robot needs, with no free neighbour to yield to.
 - **Determinism has a real throughput cost.** PIBT's adaptive pushing
   waits ≈ 0 and completes every run; this framework trades that
   throughput for bitwise reproducibility and auditability. PIBT's random
-  tie-breaking fires in 29–41% of timesteps on the constrained layouts,
+  tie-breaking fires in 44–54% of timesteps on the constrained layouts,
   so its trajectories are not reproducible.
 
 ## Reproducibility
