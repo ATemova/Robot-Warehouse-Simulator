@@ -56,6 +56,13 @@ class Robot:
         self.last_path = self.path.copy()
         self._path_index = 0
 
+        # If the robot is already standing on its target, planning yields an
+        # empty path and move() would never fire -- so the pickup/dropoff
+        # arrival must be handled here. Without this, a robot assigned a task
+        # whose pickup is its current cell sits in TO_PICKUP forever.
+        if not self.path and self.position() == target:
+            self._handle_state_transition()
+
     def current_target(self):
         """The cell this robot is currently trying to reach, or None."""
         if self.task is None:
