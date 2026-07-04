@@ -52,13 +52,51 @@ def summarise(values):
 def group(rows):
     groups = defaultdict(list)
     for r in rows:
-        groups[(r["map"], int(r["robots"]))].append(r)
-    # Deterministic ordering: map order, then fleet size.
+        planner = r.get("planner", "ours")
+        groups[(planner, r["map"], int(r["robots"]))].append(r)
+
     def key(k):
-        m, fleet = k
+        planner, m, fleet = k
         mi = MAP_ORDER.index(m) if m in MAP_ORDER else len(MAP_ORDER)
-        return (mi, fleet)
+        return (planner, mi, fleet)
     return sorted(groups.items(), key=lambda kv: key(kv[0]))
+
+
+def comparison(rows):
+    """Ours-vs-PIBT head to head on mean W and tasks, per (map, fleet)."""
+    by = defaultdict(dict)
+    for r in rows:
+        planner = r.get("planner", "ours")
+        by[(r["map"], int(r["robots"]))][planner] = \
+            by[(r["map"], int(r["robots"]))].get(planner, [])
+    agg = defaultdict(lambda: defaultdict(list))
+    for r in rows:
+        planner = r.get("planner", "ours")
+        k = (r["map"], int(r["robots"]))
+        agg[k][planner].append(r)
+
+    planners = sorted({r.get("planner", "ours") for r in rows})
+    if len(planners) < 2:
+        return
+
+    print("\n================  Ours vs PIBT  ================")
+    print(f"{'config':>16}{'W_ours':>9}{'W_pibt':>9}{'W_diff%':>9}"
+          f"{'Q_ours':>8}{'Q_pibt':>8}{'tie%_pibt':>10}")
+    for k in sorted(agg, key=lambda kv: (MAP_ORDER.index(kv[0])
+                    if kv[0] in MAP_ORDER else 9, kv[1])):
+        m, fleet = k
+        if "ours" not in agg[k] or "pibt" not in agg[k]:
+            continue
+        wo = st.mean(float(r["mean_wait"]) for r in agg[k]["ours"])
+        wp = st.mean(float(r["mean_wait"]) for r in agg[k]["pibt"])
+        qo = st.mean(float(r["tasks_completed"]) for r in agg[k]["ours"])
+        qp = st.mean(float(r["tasks_completed"]) for r in agg[k]["pibt"])
+        tie = st.mean(float(r.get("tie_fraction", 0) or 0)
+                      for r in agg[k]["pibt"])
+        diff = ((wo - wp) / wp * 100) if wp else float("nan")
+        label = f"{m.replace('warehouse_', '')}-{fleet}"
+        print(f"{label:>16}{wo:>9.1f}{wp:>9.1f}{diff:>8.0f}%"
+              f"{qo:>8.2f}{qp:>8.2f}{tie * 100:>9.0f}%")
 
 
 def main():
@@ -72,17 +110,18 @@ def main():
     grouped = group(rows)
 
     summary_rows = []
-    for (map_name, fleet), items in grouped:
+    for (planner, map_name, fleet), items in grouped:
         n = len(items)
         completed = sum(int(r["completed"]) for r in items)
         short = map_name.replace("warehouse_", "")
 
-        print(f"\n=== {short}  |  {fleet} robots  |  "
+        print(f"\n=== [{planner}] {short}  |  {fleet} robots  |  "
               f"{n} runs  |  completed {completed}/{n} ===")
         print(f"  {'metric':<16}{'mean':>8}{'std':>8}"
               f"{'median':>8}{'IQR':>8}{'CV':>7}")
 
-        row = {"map": short, "robots": fleet, "runs": n, "completed": completed}
+        row = {"planner": planner, "map": short, "robots": fleet,
+               "runs": n, "completed": completed}
         for metric in METRICS:
             vals = [float(r[metric]) for r in items]
             s = summarise(vals)
@@ -91,6 +130,8 @@ def main():
             for stat in ("mean", "std", "median", "iqr", "cv"):
                 row[f"{metric}_{stat}"] = round(s[stat], 3)
         summary_rows.append(row)
+
+    comparison(rows)
 
     if args.out_csv:
         with open(args.out_csv, "w", newline="") as f:
