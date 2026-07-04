@@ -14,6 +14,8 @@ class Grid:
         self.grid = grid
         self.height = len(grid)
         self.width = max(len(row) for row in grid) if grid else 0
+        # Cells temporarily treated as obstacles during deadlock recovery.
+        self._blocked = set()
 
     @classmethod
     def from_file(cls, filename):
@@ -34,7 +36,16 @@ class Grid:
         return 0 <= x < self.width and 0 <= y < self.height
 
     def is_free(self, x, y):
+        if (x, y) in self._blocked:
+            return False
         return self.in_bounds(x, y) and self.grid[y][x] != "#"
+
+    def block(self, cell):
+        """Temporarily mark a cell as an obstacle (deadlock recovery)."""
+        self._blocked.add(cell)
+
+    def unblock(self, cell):
+        self._blocked.discard(cell)
 
     def neighbors(self, x, y):
         """Return free 4-connected neighbours in canonical order."""

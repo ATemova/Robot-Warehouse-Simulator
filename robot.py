@@ -56,14 +56,48 @@ class Robot:
         self.last_path = self.path.copy()
         self._path_index = 0
 
+    def current_target(self):
+        """The cell this robot is currently trying to reach, or None."""
+        if self.task is None:
+            return None
+        if self.state == Robot.TO_PICKUP:
+            return self.task.pickup
+        if self.state == Robot.TO_DROPOFF:
+            return self.task.dropoff
+        return None
+
     def force_replan(self):
         """Re-plan toward the current target (used by deadlock recovery)."""
-        if self.task is None:
-            return
-        if self.state == Robot.TO_PICKUP:
-            self._plan_path(self.task.pickup)
-        elif self.state == Robot.TO_DROPOFF:
-            self._plan_path(self.task.dropoff)
+        target = self.current_target()
+        if target is not None:
+            self._plan_path(target)
+
+    def plan_around(self, blocked_cells):
+        """Re-plan toward the current target while `blocked_cells` are treated
+        as obstacles. Returns True iff a genuinely alternative path was found.
+
+        The block is applied and removed here so the grid is always restored,
+        keeping planning side-effect free from the caller's perspective.
+        """
+        target = self.current_target()
+        if target is None:
+            return False
+
+        for c in blocked_cells:
+            self.grid.block(c)
+        try:
+            planner = bfs if self.algorithm == "bfs" else astar
+            new_path = planner(self.grid, self.position(), target)
+        finally:
+            for c in blocked_cells:
+                self.grid.unblock(c)
+
+        if new_path:
+            self.path = new_path
+            self.last_path = new_path.copy()
+            self._path_index = 0
+            return True
+        return False
 
     # ---- motion ------------------------------------------------------
 

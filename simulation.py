@@ -66,6 +66,7 @@ class Simulation:
 
         self.renderer = None
         self.running = True
+        self._blocked_robots = []
 
     # ---- core loop ---------------------------------------------------
 
@@ -84,12 +85,15 @@ class Simulation:
 
         confirmed = self._resolve_moves(current, desired)
 
+        blocked = []
         for r in self.robots:
             if r.id in confirmed:
                 r.move()
             elif r.state != Robot.IDLE:
                 # Had a task but could not advance this step -> waiting.
                 r.tick_wait()
+                blocked.append(r)
+        self._blocked_robots = blocked
 
         moved_any = bool(confirmed)
         active = any(r.state != Robot.IDLE for r in self.robots)
@@ -152,19 +156,59 @@ class Simulation:
 
         return confirmed
 
-    # NOTE: This is the *naive* recovery deliberately kept as a placeholder.
-    # The paper's Algorithm 3 (sort all blocked robots by descending ID and
-    # replan each with its contested cell temporarily blocked) is the missing
-    # piece to implement next; the current version only nudges one robot and
-    # does not guarantee escape from the deadlock.
     def resolve_deadlock(self):
+        """Algorithm 3: recovery via temporary cell blocking.
+
+        Every currently-blocked non-idle robot, taken in descending ID order,
+        replans toward its target with its own contested next cell temporarily
+        marked as an obstacle. This forces BFS onto a genuinely different route
+        instead of re-deriving the same shortest path back into the deadlock.
+        If no alternative exists, the robot falls back to an unconstrained
+        replan so it is not left with a stale path.
+        """
         self.deadlock_events += 1
         print(f"[WARN] Deadlock at step {self.time_step} "
               f"(event #{self.deadlock_events})")
+
+        # Prefer the set the resolver just marked as blocked; fall back to all
+        # non-idle robots if recovery is invoked outside the normal step flow.
+        stuck = self._blocked_robots or [
+            r for r in self.robots if r.state != Robot.IDLE
+        ]
+
+        pos_to_robot = {r.position(): r for r in self.robots}
+        # Robots that are the low-ID side of a mutual swap: their contested
+        # cell holds a partner that also wants to step onto them. Blocking
+        # that cell is futile (the partner stays), so the low-ID robot must
+        # detour around a wider neighbourhood; the high-ID partner then simply
+        # follows once the low-ID robot has moved aside.
+        yielders = set()
         for r in self.robots:
-            if r.state != Robot.IDLE:
+            if r.state == Robot.IDLE:
+                continue
+            occ = pos_to_robot.get(r.next_position())
+            if (occ is not None and occ is not r
+                    and occ.next_position() == r.position()
+                    and r.id < occ.id):
+                yielders.add(r.id)
+
+        for r in sorted(stuck, key=lambda r: r.id, reverse=True):
+            contested = r.next_position()
+
+            if r.id in yielders:
+                # Break the symmetry: forbid stepping onto the partner AND
+                # staying put, forcing a genuinely different route.
+                partner = pos_to_robot.get(contested)
+                block = {contested}
+                if partner is not None:
+                    block |= {partner.next_position()}
+                if not r.plan_around(block):
+                    r.plan_around({contested}) or r.force_replan()
+            elif contested != r.position():
+                if not r.plan_around({contested}):
+                    r.force_replan()
+            else:
                 r.force_replan()
-                break
 
     # ---- task generation --------------------------------------------
 
