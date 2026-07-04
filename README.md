@@ -2,151 +2,118 @@
   <img src="https://img.shields.io/badge/Python-3.10+-blue?style=flat-square&logo=python" />
   <img src="https://img.shields.io/badge/Simulation-Deterministic-purple?style=flat-square" />
   <img src="https://img.shields.io/badge/System-Multi--Agent-informational?style=flat-square" />
-  <img src="https://img.shields.io/badge/Path%20Planning-BFS%20%7C%20A*-orange?style=flat-square" />
+  <img src="https://img.shields.io/badge/Path%20Planning-BFS-orange?style=flat-square" />
   <img src="https://img.shields.io/badge/Coordination-Reservation%20Based-darkblue?style=flat-square" />
   <img src="https://img.shields.io/badge/Deadlock-Detection%20%2B%20Recovery-red?style=flat-square" />
-  <img src="https://img.shields.io/badge/Visualization-Pygame%20%7C%20Ursina-darkgreen?style=flat-square" />
-  <img src="https://img.shields.io/badge/Data-CSV%20Export-lightgrey?style=flat-square" />
-  <img src="https://img.shields.io/badge/Reproducibility-Full-brightgreen?style=flat-square" />
+  <img src="https://img.shields.io/badge/Baseline-PIBT-teal?style=flat-square" />
+  <img src="https://img.shields.io/badge/Reproducibility-Bitwise-brightgreen?style=flat-square" />
   <img src="https://img.shields.io/badge/Status-Research%20Artifact-success?style=flat-square" />
 </p>
 
-# 🤖 Deterministic Multi-Robot Warehouse Simulation
+# 🤖 Deterministic Multi-Robot Warehouse Coordination
 
-A deterministic, grid-based multi-robot warehouse simulation framework for studying **coordination, collision avoidance, congestion dynamics, and deadlock resolution** in spatially constrained environments.
+A deterministic, grid-based multi-robot warehouse simulator for studying
+**coordination, collision avoidance, congestion dynamics, and deadlock
+recovery** in spatially constrained environments.
 
-This repository accompanies the research paper:
+This repository is the reference implementation for the paper:
 
-> **“A Deterministic Multi-Robot Warehouse Simulation with Collision and Deadlock Handling”**
+> **Deterministic Multi-Robot Warehouse Coordination Using
+> Reservation-Based Collision Avoidance and Deadlock Recovery**
 
-and serves as a reproducible reference implementation of the described system.
+Every coordination decision is a stateless function of agent ID and
+observable state, so runs are **bitwise-reproducible** from their seed —
+the same trajectories and metrics every time.
 
-## Motivation
+## What the system does
 
-Modern warehouse automation systems rely on fleets of autonomous mobile robots operating in **shared, high-density environments** with narrow corridors and frequent resource contention.
+- **Environment** — 2D grid loaded from a `.txt` map; free cells and
+  static obstacles.
+- **Path planning** — Breadth-First Search with a fixed canonical
+  neighbour order (up, right, down, left), giving a unique shortest path
+  per (start, goal). A* is available for comparison.
+- **Task allocation** — centralized nearest-task dispatch over a finite
+  pickup–delivery pool.
+- **Collision avoidance** — reservation layer with static ID-based
+  priority. A deterministic fixpoint resolver prevents vertex conflicts,
+  moves into cells held by stationary robots, and head-on swaps, while
+  letting chains of followers advance in a single step.
+- **Deadlock detection** — O(1)-per-timestep progress timeout.
+- **Deadlock recovery** — two stages: (1) idle robots parked on a cell a
+  blocked robot needs yield to a free neighbour; (2) remaining blocked
+  robots replan with their contested cell temporarily marked as an
+  obstacle (descending ID order; symmetric swaps broken by diverting the
+  lower-ID robot).
+- **PIBT baseline** — Priority Inheritance with Backtracking re-implemented
+  in the same simulator, on identical spawns/tasks/seeds, for comparison.
 
-While many contemporary approaches prioritize optimization or learning-based coordination,  
-**deterministic and explainable systems remain essential** in:
+## Layouts
 
-- Industrial automation  
-- Safety-critical robotics  
-- Real-time embedded control  
-- Verifiable multi-agent coordination  
+Three maps span a gradient of corridor constraint (measured):
 
-This project emphasizes:
+| Layout | Size | Obstacle | Mean degree | Single-file cells |
+|---|---|---|---|---|
+| `small`  | 24×20 | 30.8% | 3.45 | 4%  |
+| `medium` | 30×19 | 48.1% | 2.48 | 66% |
+| `dense`  | 30×19 | 39.3% | 2.61 | 58% |
 
-- Predictable system behavior  
-- Transparent coordination mechanisms  
-- Reproducible experimental design  
-- Visual interpretability of multi-agent interactions  
+## Quick start
 
-The primary objective is not maximum throughput, but **correctness, analytical clarity, and system robustness**.
+```bash
+pip install -r requirements.txt
 
-## System Overview
+# Single run with 2D visualization (pygame)
+python main.py --map maps/warehouse_medium.txt --algo bfs --robots 6
 
-The warehouse is modeled as a deterministic **2D grid environment** with static obstacles.
+# Headless run, save per-run metrics
+python main.py --map maps/warehouse_dense.txt --no-render --output results/run.csv
 
-Robots operate as autonomous agents executing structured **pickup–delivery tasks** under:
+# Full experiment sweep: 3 maps × {4,6} robots × 30 seeds, both planners
+python run_experiments.py --planners ours pibt      # -> experiments/metrics.csv
 
-- Discrete, time-stepped simulation  
-- Centralized task allocation  
-- Decentralized motion execution  
-- Explicit congestion modeling  
-- Deterministic conflict resolution  
+# Aggregate: per-config mean/std/median/IQR/CV + Ours-vs-PIBT comparison
+python aggregate_results.py experiments/metrics.csv
 
-Each robot moves exactly **one grid cell per timestep** and is governed by a finite state machine.
+# Regenerate all paper figures from the maps and CSV
+python make_figures.py                              # -> images/
+```
 
-## Core Components
-### Robot Model
-- Finite State Machine: `IDLE → TO_PICKUP → TO_DROPOFF`
-- Deterministic motion execution
-- Path replanning capability
-- Explicit idle state tracking
+Controls in the 3D view (`--three-d`, ursina): `SPACE` to pause/resume.
 
-### Environment
-- Grid-based maps loaded from `.txt` files  
-- Static obstacles and constrained corridors  
-- Deterministic spatial representation  
-- Configurable warehouse layouts  
+## Metrics
 
-### Path Planning
-- Breadth-First Search (BFS) for shortest-path guarantees  
-- Optional A* implementation for heuristic comparison  
-- Uniform-cost grid assumptions  
-- Deterministic tie-breaking  
+Per run: total moves `T`, mean wait per robot `W`, tasks completed `Q`,
+deadlock events `D`, single-robot wait share, and (PIBT only) the
+tie-break fraction. All exported to CSV for aggregation.
 
-### Task Scheduling
-- Centralized task dispatcher  
-- FIFO or nearest-task allocation strategies  
-- Controlled workload distribution  
-- Deterministic task assignment logic  
+## Findings (180 runs per planner)
 
-### Collision Avoidance
-- Reservation-based mechanism  
-- Robots declare intended next cells  
-- Priority-based deterministic conflict resolution  
-- Prevention of head-on and swap conflicts  
+- **Corridor constraint, not obstacle count, drives contention.** Mean
+  wait rises from ~11 (open) to ~38–51 (constrained). The single-file
+  `dense` layout is hardest *despite fewer obstacles* than `medium`.
+- **Overhead is bimodal** (CV ≈ 1.0–1.6): most runs finish quickly, a
+  minority stall — driven by spawn position relative to constrained cells.
+- **Recovery resolves most deadlocks** (489 events; 151/180 runs
+  complete). The residual failure mode is an idle robot parked on a cell
+  another robot needs, with no free neighbour to yield to.
+- **Determinism has a real throughput cost.** PIBT's adaptive pushing
+  waits ≈ 0 and completes every run; this framework trades that
+  throughput for bitwise reproducibility and auditability. PIBT's random
+  tie-breaking fires in 29–41% of timesteps on the constrained layouts,
+  so its trajectories are not reproducible.
 
-### Deadlock Detection & Recovery
-- Global progress monitoring  
-- Deadlock detected when no agent advances within a defined horizon  
-- Selective path replanning strategy  
-- Recovery without stochastic intervention  
+## Reproducibility
 
-## Visualization
-### 2D Visualization (Pygame)
+Fully deterministic given `(map, robots, seed)`. The released seeds
+regenerate every table and figure in the paper.
 
-Designed for debugging and analytical inspection:
+## How to cite
 
-- Color-coded robot identities  
-- Planned vs executed trajectory visualization  
-- Minimalist obstacle rendering  
-- Low-overhead performance monitoring  
+```
+Anastasija Temova, "Deterministic Multi-Robot Warehouse Coordination
+Using Reservation-Based Collision Avoidance and Deadlock Recovery," 2026.
+```
 
-### 3D Visualization (Ursina)
+## License
 
-Enhanced visualization layer for interpretability and presentation:
-
-- Top-down camera configuration  
-- Color-coded paths per robot  
-- Dynamic path updates  
-- Idle-state dimming  
-- Lightweight HUD  
-
-Control:
-- `SPACE` → Pause / Resume simulation  
-
-## Metrics & Evaluation
-
-The simulation collects both per-agent and global metrics:
-
-- Total steps taken (distance proxy)  
-- Idle time accumulation  
-- Number of completed tasks  
-- Global simulation duration  
-
-Results are exported as `.csv` files for:
-
-- Post-processing  
-- Visualization with Matplotlib / Pandas  
-- Algorithmic comparison (BFS vs A*)  
-- Scenario benchmarking  
-
-## Research Focus
-
-The framework enables controlled experimentation on:
-
-- Congestion dynamics  
-- Reservation-based coordination efficiency  
-- Deterministic deadlock recovery  
-- Path planning strategy comparison  
-- Scalability under increasing agent density  
-
-All experiments are fully reproducible under identical initial conditions.
-
-## How to Cite
-
-If you use this software in academic work, please cite:
-
-Anastasija Temova,
-A Deterministic Multi-Robot Warehouse Simulation with Collision and Deadlock Handling, 2026.
+See `LICENSE`.
