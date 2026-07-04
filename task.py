@@ -1,4 +1,6 @@
 class Task:
+    """A pickup -> dropoff delivery job."""
+
     PENDING = "PENDING"
     ASSIGNED = "ASSIGNED"
     COMPLETED = "COMPLETED"
@@ -7,6 +9,8 @@ class Task:
         self.id = task_id
         self.pickup = pickup
         self.dropoff = dropoff
-
         self.status = Task.PENDING
         self.completed = False
+
+    def __repr__(self):
+        return f"Task(id={self.id}, {self.pickup}->{self.dropoff}, {self.status})"

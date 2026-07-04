@@ -1,118 +1,59 @@
 import argparse
 from simulation import Simulation
 
+MAPS = [
+    "maps/warehouse_small.txt",
+    "maps/warehouse_medium.txt",
+    "maps/warehouse_dense.txt",
+]
 
-def main():
-    parser = argparse.ArgumentParser(
+
+def build_parser():
+    p = argparse.ArgumentParser(
         description="Multi-Agent Pathfinding Simulator (Research Mode)"
     )
+    p.add_argument("--map", default="maps/warehouse_small.txt",
+                   help="Path to map file")
+    p.add_argument("--algo", default="bfs", choices=["bfs", "astar"],
+                   help="Pathfinding algorithm (paper uses BFS)")
+    p.add_argument("--robots", type=int, default=6, help="Number of robots")
+    p.add_argument("--seed", type=int, default=42,
+                   help="Random seed (reproducibility)")
+    p.add_argument("--steps", type=int, default=1000,
+                   help="Max simulation steps")
+    p.add_argument("--no-render", action="store_true",
+                   help="Disable visualization")
+    p.add_argument("--three-d", dest="three_d", action="store_true",
+                   help="Enable 3D visualization")
+    p.add_argument("--output", default=None, help="Append metrics to CSV file")
+    p.add_argument("--batch", action="store_true", help="Run all maps")
+    return p
 
-    parser.add_argument(
-        "--map",
-        type=str,
-        default="maps/warehouse_small.txt",
-        help="Path to map file"
+
+def run_single(map_file, args):
+    print(f"\n[INFO] Running: {map_file}")
+    print(f"[INFO] Algorithm: {args.algo}, Robots: {args.robots}, Seed: {args.seed}")
+
+    sim = Simulation(
+        map_file=map_file,
+        algorithm=args.algo,
+        num_robots=args.robots,
+        seed=args.seed,
+        max_steps=args.steps,
     )
+    metrics = sim.run(render=not args.no_render, use_3d=args.three_d)
+    if args.output:
+        sim.save_metrics(args.output)
+    return metrics
 
-    parser.add_argument(
-        "--algo",
-        type=str,
-        default="astar",
-        choices=["bfs", "astar"],
-        help="Pathfinding algorithm"
-    )
 
-    parser.add_argument(
-        "--robots",
-        type=int,
-        default=4,
-        help="Number of robots"
-    )
-
-    parser.add_argument(
-        "--seed",
-        type=int,
-        default=42,
-        help="Random seed (reproducibility)"
-    )
-
-    parser.add_argument(
-        "--steps",
-        type=int,
-        default=1000,
-        help="Max simulation steps"
-    )
-
-    # rendering
-    parser.add_argument(
-        "--no-render",
-        action="store_true",
-        help="Disable visualization"
-    )
-
-    parser.add_argument(
-        "--3d",
-        action="store_true",
-        help="Enable 3D visualization"
-    )
-
-    # output
-    parser.add_argument(
-        "--output",
-        type=str,
-        default=None,
-        help="Save metrics to CSV file"
-    )
-
-    parser.add_argument(
-        "--batch",
-        action="store_true",
-        help="Run all maps"
-    )
-
-    args = parser.parse_args()
-
-    maps = [
-        "maps/warehouse_small.txt",
-        "maps/warehouse_medium.txt",
-        "maps/warehouse_dense.txt",
-    ]
-
-    def run_single(map_file):
-        print(f"\n[INFO] Running: {map_file}")
-        print(f"[INFO] Algorithm: {args.algo}, Robots: {args.robots}")
-
-        sim = Simulation(
-            map_file=map_file,
-            algorithm=args.algo,
-            num_robots=args.robots,
-            seed=args.seed,
-            max_steps=args.steps,
-        )
-
-        metrics = sim.run(
-            render=not args.no_render,
-            use_3d=args.__dict__["3d"]
-        )
-
-        # Save results
-        if args.output:
-            sim.save_metrics(args.output)
-
-        return metrics
-
-    # batch mode
+def main():
+    args = build_parser().parse_args()
     if args.batch:
-        all_results = []
-
-        for m in maps:
-            result = run_single(m)
-            all_results.append(result)
-
-        print("\n[INFO] Batch finished.")
-
+        results = [run_single(m, args) for m in MAPS]
+        print(f"\n[INFO] Batch finished ({len(results)} runs).")
     else:
-        run_single(args.map)
+        run_single(args.map, args)
 
 
 if __name__ == "__main__":

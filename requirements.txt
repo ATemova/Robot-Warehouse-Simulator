@@ -1,1 +1,6 @@
-pygame
+# Core simulation has no third-party dependencies (pure Python stdlib).
+# The packages below are only needed for optional features:
+
+pygame>=2.5      # 2D visualization (renderer.py)
+ursina>=6.0      # 3D visualization (renderer3d.py)
+matplotlib>=3.7  # plotting results (plot_results.py)
