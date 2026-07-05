@@ -1,11 +1,14 @@
 <p align="center">
-  <img src="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml/badge.svg" />
+  <a href="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml">
+    <img src="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  </a>
   <img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" />
   <img src="https://img.shields.io/badge/tests-13%20passing-brightgreen?style=flat-square" />
   <img src="https://img.shields.io/badge/Python-3.9--3.13-blue?style=flat-square&logo=python" />
-  <img src="https://img.shields.io/badge/Simulation-Deterministic-purple?style=flat-square" />
-  <img src="https://img.shields.io/badge/Coordination-Reservation%20Based-darkblue?style=flat-square" />
-  <img src="https://img.shields.io/badge/Baseline-PIBT-teal?style=flat-square" />
+  <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" />
+  <img src="https://img.shields.io/badge/Simulation-Deterministic-8a5bd0?style=flat-square" />
+  <img src="https://img.shields.io/badge/Coordination-Reservation%20Based-33415c?style=flat-square" />
+  <img src="https://img.shields.io/badge/Baseline-PIBT-2f5d43?style=flat-square" />
   <img src="https://img.shields.io/badge/Reproducibility-Bitwise-brightgreen?style=flat-square" />
 </p>
 
@@ -22,7 +25,45 @@ This repository is the reference implementation for the paper:
 
 Every coordination decision is a stateless function of agent ID and
 observable state, so runs are **bitwise-reproducible** from their seed —
-the same trajectories and metrics every time.
+the same trajectories and metrics every time. Everything in the paper
+(all tables and figures) regenerates from the released seeds.
+
+## Architecture
+
+The framework is a four-layer pipeline over a synchronous timestep loop.
+Each layer is a deterministic function of observable state; the PIBT
+baseline runs in the same simulator on identical maps, seeds, and tasks.
+
+```mermaid
+flowchart TD
+    subgraph FRAME[Proposed framework - deterministic]
+        direction TB
+        T["Task Allocator<br/><i>nearest-task by BFS length</i>"]
+        P["BFS Path Planner<br/><i>per-robot, canonical order</i>"]
+        R["Reservation Layer<br/><i>ID-priority fixpoint resolver</i>"]
+        D["Deadlock Detector + Recovery<br/><i>timeout, temp-block, idle-yield</i>"]
+    end
+    ENV["Simulator / Environment<br/><i>graph G=(V,E), synchronous timesteps</i>"]
+    PIBT["PIBT Baseline<br/><i>priority inheritance + backtracking</i>"]
+    M["Metrics + Trace<br/><i>W, Q, D, tie-fraction &rarr; CSV</i>"]
+
+    T -->|tasks| P
+    P -->|paths| R
+    R -->|approved moves| D
+    D -->|execute| ENV
+    ENV -->|goal reached| T
+    ENV --> M
+    PIBT -->|same maps / seeds / tasks| ENV
+
+    classDef layer fill:#eef2f7,stroke:#33415c,stroke-width:1px,color:#1b2537;
+    classDef env fill:#e6efe9,stroke:#2f5d43,stroke-width:1px,color:#14251b;
+    classDef base fill:#f3ecf7,stroke:#5b3a6e,stroke-width:1px,color:#241030;
+    classDef out fill:#faf3e0,stroke:#7a5c1e,stroke-width:1px,color:#2e2408;
+    class T,P,R,D layer;
+    class ENV env;
+    class PIBT base;
+    class M out;
+```
 
 ## What the system does
 
@@ -59,6 +100,17 @@ Three maps span a gradient of corridor constraint (measured):
 Long shelf racks separated by aisles, in the style of real warehouse
 floor plans; layouts differ in rack density and aisle width.
 
+## Repository layout
+
+```
+src/warehouse/   core package (grid, planning, reservation, PIBT, recovery)
+scripts/         experiment sweep, aggregation, figures
+tests/           headless test suite (13 tests, no GUI deps)
+maps/            warehouse layouts
+paper/           LaTeX source (references ../images)
+experiments/     generated metrics CSVs
+```
+
 ## Quick start
 
 ```bash
@@ -70,7 +122,7 @@ python -m warehouse --map maps/warehouse_medium.txt --robots 6
 # Headless run, save per-run metrics
 python -m warehouse --map maps/warehouse_dense.txt --no-render --output results/run.csv
 
-# Full experiment sweep: 3 maps × {4,6} robots × 30 seeds, both planners
+# Full experiment sweep: 3 maps x {4,6} robots x 30 seeds, both planners
 python scripts/run_experiments.py --planners ours pibt   # -> experiments/metrics.csv
 
 # Aggregate: per-config mean/std/median/IQR/CV + Ours-vs-PIBT comparison
@@ -80,29 +132,8 @@ python scripts/aggregate_results.py experiments/metrics.csv
 python scripts/make_figures.py                           # -> images/
 ```
 
-## Layout
-
-```
-src/warehouse/   core package (grid, planning, reservation, PIBT, recovery)
-scripts/         experiment sweep, aggregation, figures
-tests/           headless test suite (13 tests, no GUI deps)
-maps/            warehouse layouts
-paper/           LaTeX source (references ../images)
-experiments/     generated metrics CSVs
-```
-
-## Tests
-
-The headless test suite (no GUI, no third-party deps) covers the resolver
-safety cases, no-collision and determinism guarantees, the PIBT baseline,
-and the experiment harness. CI runs it on Python 3.9–3.13.
-
-```bash
-pip install -e ".[dev]"
-pytest
-```
-
 Controls in the 3D view (`--three-d`, ursina): `SPACE` to pause/resume.
+On macOS, use `python3 -m pip ...` if `pip` is not on your PATH.
 
 ## Metrics
 
@@ -126,18 +157,35 @@ tie-break fraction. All exported to CSV for aggregation.
   tie-breaking fires in 44–54% of timesteps on the constrained layouts,
   so its trajectories are not reproducible.
 
+## Tests
+
+The headless test suite (no GUI, no third-party deps) covers the resolver
+safety cases, no-collision and determinism guarantees, the PIBT baseline,
+and the experiment harness. CI runs it on Python 3.9–3.13.
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
 ## Reproducibility
 
 Fully deterministic given `(map, robots, seed)`. The released seeds
-regenerate every table and figure in the paper.
+regenerate every table and figure in the paper — this is the point of the
+project, and the repository is public and runnable end to end.
 
 ## How to cite
 
-```
-Anastasija Temova, "Deterministic Multi-Robot Warehouse Coordination
-Using Reservation-Based Collision Avoidance and Deadlock Recovery," 2026.
+```bibtex
+@misc{temova2026warehouse,
+  author = {Anastasija Temova},
+  title  = {Deterministic Multi-Robot Warehouse Coordination Using
+            Reservation-Based Collision Avoidance and Deadlock Recovery},
+  year   = {2026},
+  url    = {https://github.com/ATemova/Robot-Warehouse-Simulator}
+}
 ```
 
 ## License
 
-See `LICENSE`.
+MIT — see [`LICENSE`](LICENSE).
