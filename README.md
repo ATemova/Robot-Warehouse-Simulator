@@ -35,17 +35,15 @@ Each layer is a deterministic function of observable state; the PIBT
 baseline runs in the same simulator on identical maps, seeds, and tasks.
 
 ```mermaid
+%%{init: {"flowchart": {"htmlLabels": false, "curve": "linear"}} }%%
 flowchart TD
-    subgraph FRAME[Proposed framework - deterministic]
-        direction TB
-        T["Task Allocator<br/><i>nearest-task by BFS length</i>"]
-        P["BFS Path Planner<br/><i>per-robot, canonical order</i>"]
-        R["Reservation Layer<br/><i>ID-priority fixpoint resolver</i>"]
-        D["Deadlock Detector + Recovery<br/><i>timeout, temp-block, idle-yield</i>"]
-    end
-    ENV["Simulator / Environment<br/><i>graph G=(V,E), synchronous timesteps</i>"]
-    PIBT["PIBT Baseline<br/><i>priority inheritance + backtracking</i>"]
-    M["Metrics + Trace<br/><i>W, Q, D, tie-fraction &rarr; CSV</i>"]
+    T["Task Allocator<br/>nearest-task by BFS length"]
+    P["BFS Path Planner<br/>per-robot, canonical order"]
+    R["Reservation Layer<br/>ID-priority fixpoint resolver"]
+    D["Deadlock Detector and Recovery<br/>timeout, temp-block, idle-yield"]
+    ENV["Simulator / Environment<br/>graph G=(V,E), synchronous timesteps"]
+    PIBT["PIBT Baseline<br/>priority inheritance + backtracking"]
+    M["Metrics and Trace<br/>W, Q, D, tie-fraction to CSV"]
 
     T -->|tasks| P
     P -->|paths| R
@@ -55,15 +53,19 @@ flowchart TD
     ENV --> M
     PIBT -->|same maps / seeds / tasks| ENV
 
-    classDef layer fill:#eef2f7,stroke:#33415c,stroke-width:1px,color:#1b2537;
-    classDef env fill:#e6efe9,stroke:#2f5d43,stroke-width:1px,color:#14251b;
-    classDef base fill:#f3ecf7,stroke:#5b3a6e,stroke-width:1px,color:#241030;
-    classDef out fill:#faf3e0,stroke:#7a5c1e,stroke-width:1px,color:#2e2408;
+    classDef layer fill:#4c78c9,stroke:#dfe8fb,stroke-width:1px,color:#ffffff;
+    classDef env fill:#3f9e6b,stroke:#dff0e6,stroke-width:1px,color:#ffffff;
+    classDef base fill:#8a5bd0,stroke:#ece0f7,stroke-width:1px,color:#ffffff;
+    classDef out fill:#c9852f,stroke:#f7ecd8,stroke-width:1px,color:#ffffff;
     class T,P,R,D layer;
     class ENV env;
     class PIBT base;
     class M out;
 ```
+
+The blue nodes are the four deterministic coordination layers; green is the
+simulator, purple the PIBT baseline (same maps/seeds/tasks), amber the
+metrics output.
 
 ## What the system does
 
