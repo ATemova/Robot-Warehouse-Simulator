@@ -20,15 +20,34 @@ class Grid:
     @classmethod
     def from_file(cls, filename):
         with open(filename, "r") as f:
-            lines = [line.rstrip("\n") for line in f if line.strip()]
+            raw = [line.rstrip("\n") for line in f]
 
+        # MovingAI/Stern benchmark format: a header of
+        #   type octile / height H / width W / map
+        # followed by H rows using '.' (free), '@','O','T' (blocked).
+        if raw and raw[0].strip().lower().startswith("type"):
+            hdr = {}
+            body_start = 0
+            for i, line in enumerate(raw):
+                key = line.strip().split(" ")[0].lower()
+                if key == "map":
+                    body_start = i + 1
+                    break
+                if key in ("height", "width"):
+                    hdr[key] = int(line.strip().split()[1])
+            h = hdr.get("height", len(raw) - body_start)
+            body = raw[body_start:body_start + h]
+            grid = [[("#" if c in "@OTt" else ".") for c in row]
+                    for row in body]
+            max_width = max((len(r) for r in grid), default=0)
+            grid = [r + ["#"] * (max_width - len(r)) for r in grid]
+            return cls(grid)
+
+        # Native format: '#' obstacles, everything else free.
+        lines = [line for line in raw if line.strip()]
         if not lines:
             raise ValueError(f"Map file '{filename}' is empty")
-
         max_width = max(len(line) for line in lines)
-
-        # Pad every row to the same width with obstacles so the grid is
-        # rectangular regardless of trailing-whitespace differences.
         grid = [list(line.ljust(max_width, "#")) for line in lines]
         return cls(grid)
 
