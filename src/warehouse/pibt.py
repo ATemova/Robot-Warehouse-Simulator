@@ -29,11 +29,29 @@ from .simulation import Simulation
 
 
 class PIBTSimulation(Simulation):
-    def __init__(self, *args, **kwargs):
+    # When True, ties among equal-distance candidate cells are broken
+    # deterministically (by canonical cell order) instead of at random.
+    # This yields a reproducible PIBT variant -- the baseline the paper
+    # identifies as the natural reproducibility-matched comparison.
+    deterministic = False
+
+    # Deterministic tie-break ordering key over candidate cells (x, y).
+    # Default is canonical ascending; subclasses/experiments can override to
+    # test whether an observed failure is intrinsic to determinism or an
+    # artifact of one particular fixed order.
+    @staticmethod
+    def det_key(cell):
+        return cell
+
+    def __init__(self, *args, tie_rng=None, **kwargs):
         super().__init__(*args, **kwargs)
         self._dcache = {}          # goal cell -> BFS distance field
-        self._tie_timesteps = 0    # timesteps with >=1 random tie-break
-        self._tie_events = 0       # total agent-level tie-breaks
+        self._tie_timesteps = 0    # timesteps with >=1 tie situation
+        self._tie_events = 0       # total agent-level tie situations
+        # Tie-break RNG. Defaults to the global (seeded) stream so existing
+        # behaviour is unchanged; pass an independent Random to model an
+        # unseeded production deployment where tie entropy is not fixed.
+        self._tie_rng = tie_rng if tie_rng is not None else random
         for r in self.robots:
             r._pibt_wait = 0       # priority accumulator
 
@@ -64,6 +82,8 @@ class PIBTSimulation(Simulation):
 
     def step(self):
         self.time_step += 1
+        if self.lifelong:
+            self._replenish_tasks()
         self.scheduler.assign_tasks(self.robots)
 
         goals = {r.id: self._goal(r) for r in self.robots}
@@ -136,7 +156,10 @@ class PIBTSimulation(Simulation):
                 j += 1
             group = cands[i:j]
             if len(group) > 1:
-                random.shuffle(group)
+                if self.deterministic:
+                    group.sort(key=self.det_key)  # fixed, reproducible order
+                else:
+                    self._tie_rng.shuffle(group)  # random tie-break
             ordered.extend(group)
             i = j
 
@@ -183,3 +206,14 @@ class PIBTSimulation(Simulation):
         m["tie_fraction"] = (self._tie_timesteps / self.time_step
                              if self.time_step else 0.0)
         return m
+
+
+class PIBTDetSimulation(PIBTSimulation):
+    """PIBT with a deterministic tie-break (canonical cell order).
+
+    Reproducible from its seed like the proposed framework, but retains
+    PIBT's priority-inheritance pushing. This is the reproducibility-matched
+    baseline: it isolates the throughput cost of statelessness/auditability
+    from the throughput cost of determinism alone.
+    """
+    deterministic = True

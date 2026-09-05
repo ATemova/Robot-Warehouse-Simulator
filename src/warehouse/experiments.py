@@ -9,7 +9,7 @@ import sys
 import time
 
 from .simulation import Simulation
-from .pibt import PIBTSimulation
+from .pibt import PIBTSimulation, PIBTDetSimulation
 
 MAPS = [
     "maps/warehouse_small.txt",
@@ -17,7 +17,11 @@ MAPS = [
     "maps/warehouse_dense.txt",
 ]
 FLEETS = [4, 6]
-PLANNERS = {"ours": Simulation, "pibt": PIBTSimulation}
+PLANNERS = {
+    "ours": Simulation,
+    "pibt": PIBTSimulation,
+    "pibt-det": PIBTDetSimulation,
+}
 
 
 def run_sweep(maps, fleets, seeds, algorithm, max_steps, out_path,

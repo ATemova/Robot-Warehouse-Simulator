@@ -20,8 +20,20 @@ class Simulation:
         num_tasks=6,
         algorithm="bfs",
         max_steps=1000,
+        lifelong=False,
+        tasks_per_robot=None,
     ):
         random.seed(seed)
+
+        # Lifelong mode: keep every robot continuously busy. The active task
+        # pool is sized to the fleet (default one task per robot) and is
+        # replenished whenever a task completes, so contention scales with
+        # fleet size instead of staying fixed at a handful of jobs. This is
+        # the regime in which tie-breaking can actually decide outcomes.
+        self.lifelong = lifelong
+        if lifelong:
+            per = tasks_per_robot if tasks_per_robot is not None else 1
+            num_tasks = max(num_tasks, per * num_robots)
 
         if map_file is None:
             map_file = random.choice([
@@ -60,6 +72,7 @@ class Simulation:
 
         self.scheduler = Scheduler(strategy="nearest")
         self.tasks = self._generate_tasks(num_tasks)
+        self._target_pool = num_tasks   # lifelong: keep this many jobs live
         for task in self.tasks:
             self.scheduler.add_task(task)
         print(f"[INFO] Generated {len(self.tasks)} tasks")
@@ -72,6 +85,8 @@ class Simulation:
 
     def step(self):
         self.time_step += 1
+        if self.lifelong:
+            self._replenish_tasks()
         self.scheduler.assign_tasks(self.robots)
 
         current = {r.id: r.position() for r in self.robots}
@@ -318,9 +333,26 @@ class Simulation:
         return self.collect_metrics()
 
     def all_done(self):
+        # A lifelong run has no natural completion; it terminates at the
+        # horizon. In finite mode, done when the pool is empty and all idle.
+        if self.lifelong:
+            return False
         return not self.scheduler.task_queue and all(
             r.state == Robot.IDLE for r in self.robots
         )
+
+    def _replenish_tasks(self):
+        """Top the live task pool back up to its target (lifelong mode)."""
+        live = len(self.scheduler.task_queue) + sum(
+            1 for r in self.robots if r.state != Robot.IDLE
+        )
+        while live < self._target_pool:
+            new = self._generate_tasks(1)
+            if not new:
+                break
+            self.scheduler.add_task(new[0])
+            self.tasks.append(new[0])
+            live += 1
 
     # ---- metrics -----------------------------------------------------
 

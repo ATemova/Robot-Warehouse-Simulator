@@ -1,0 +1,42 @@
+QUESTION 1 - Does deterministic tie-breaking ever hurt PIBT?
+============================================================
+
+Regime: LIFELONG tasks (active pool sized to the fleet, replenished every
+step), 300-step horizon, BFS planner. Metric: throughput = tasks completed.
+  det  = deterministic (canonical) tie-break, one fixed run.
+  rand = mean over 12 independent random tie-break draws.
+  adv% = 100*(det - rand)/rand ;  negative => determinism HURTS.
+  det_worse = seeds (of 20) where det throughput < random mean.
+
+    map    robots   det_Q   rand_Q    adv%   det_worse
+  small       6      57.0    57.3    -0.6%      9/20
+  small      10      94.6    95.8    -1.2%     12/20
+  small      15     141.3   144.1    -2.0%     15/20
+  medium      6      49.7    50.4    -1.5%     11/20
+  medium     10      82.3    83.3    -1.1%     13/20
+  medium     15     123.5   125.4    -1.5%     14/20
+  dense       6      47.0    47.8    -1.8%     11/20
+  dense      10      76.5    78.4    -2.5%     12/20
+  dense      15     109.2   112.1    -2.6%     15/20
+
+Significance (dense-15, 40 seeds, paired det - mean-random):
+  mean penalty = -2.44 tasks   (sd 3.64, se 0.57)
+  t = -4.24   =>  p < 0.001
+  det worse in 29/40 seeds, better in 10/40, tied 1.
+
+ANSWER: Yes. Under sustained congestion, deterministic tie-breaking incurs a
+small (~0.6-2.6%) but consistent and statistically significant throughput
+penalty vs. random tie-breaking. The penalty grows with congestion (density
+and fleet size). Mechanism: canonical ordering imposes a fixed spatial bias
+that produces recurring micro-jams; random tie-breaking spreads the load and
+escapes them.
+
+This NUANCES the reproducibility finding: deterministic tie-breaking buys
+reproducibility essentially for free on completion/wait in light regimes, but
+at a quantified throughput cost under heavy congestion -- a characterized
+reproducibility/throughput tradeoff.
+
+Reproduce:
+  python scripts/adversarial_tiebreak.py        # classification search
+  # throughput sweep + significance: see the snippet in the review notes,
+  # or extend scripts/adversarial_tiebreak.py with the lifelong throughput mode.
