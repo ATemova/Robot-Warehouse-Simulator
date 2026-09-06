@@ -1,0 +1,4 @@
+map,robots,seed,q_det,q_rand_mean,q_rand_std,q_rand_min,q_rand_max,adv_pct,det_reproducible,rand_reproducible
+warehouse-10-20-10-2-1,40,0,53,57.5,1.5,55,59,-7.826,1,0
+warehouse-10-20-10-2-1,40,1,53,57.25,1.479,55,59,-7.424,1,0
+warehouse-10-20-10-2-1,40,2,53,58.5,0.866,58,60,-9.402,1,0

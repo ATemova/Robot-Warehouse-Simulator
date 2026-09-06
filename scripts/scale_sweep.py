@@ -31,8 +31,10 @@ DEFAULT_MAPS = ["warehouse-small", "warehouse-medium",
 DEFAULT_FLEETS = [20, 40, 60, 80, 100]
 
 
-def throughput(cls, map_file, seed, n, steps, tie_rng):
+def throughput(cls, map_file, seed, n, steps, tie_rng, scenario=None):
     kwargs = {"tie_rng": tie_rng} if tie_rng is not None else {}
+    if scenario:
+        kwargs["scenario"] = scenario
     sim = cls(map_file=map_file, seed=seed, num_robots=n, algorithm="bfs",
               max_steps=steps, lifelong=True, tasks_per_robot=1, **kwargs)
     while sim.time_step < steps:
@@ -40,23 +42,24 @@ def throughput(cls, map_file, seed, n, steps, tie_rng):
     return sim.collect_metrics()["tasks_completed"]
 
 
-def det_reproducible(map_file, seed, n, steps):
+def det_reproducible(map_file, seed, n, steps, scenario=None):
     # Two det runs with different tie-RNG state must match (det ignores it).
-    a = _trace(PIBTDetSimulation, map_file, seed, n, steps, random.Random(1))
-    b = _trace(PIBTDetSimulation, map_file, seed, n, steps, random.Random(2))
+    a = _trace(PIBTDetSimulation, map_file, seed, n, steps, random.Random(1), scenario)
+    b = _trace(PIBTDetSimulation, map_file, seed, n, steps, random.Random(2), scenario)
     return a == b
 
 
-def rand_reproducible(map_file, seed, n, steps):
-    a = _trace(PIBTSimulation, map_file, seed, n, steps, random.Random(1))
-    b = _trace(PIBTSimulation, map_file, seed, n, steps, random.Random(2))
+def rand_reproducible(map_file, seed, n, steps, scenario=None):
+    a = _trace(PIBTSimulation, map_file, seed, n, steps, random.Random(1), scenario)
+    b = _trace(PIBTSimulation, map_file, seed, n, steps, random.Random(2), scenario)
     return a == b
 
 
-def _trace(cls, map_file, seed, n, steps, tie_rng):
+def _trace(cls, map_file, seed, n, steps, tie_rng, scenario=None):
+    kw = {"scenario": scenario} if scenario else {}
     sim = cls(map_file=map_file, seed=seed, num_robots=n, algorithm="bfs",
               max_steps=steps, lifelong=True, tasks_per_robot=1,
-              tie_rng=tie_rng)
+              tie_rng=tie_rng, **kw)
     path = []
     while sim.time_step < steps:
         sim.step()
@@ -74,6 +77,8 @@ def main():
     p.add_argument("--steps", type=int, default=256)
     p.add_argument("--repro-check", action="store_true",
                    help="also record reproducibility flags (slower)")
+    p.add_argument("--scenario", action="store_true",
+                   help="use official maps/bench/<map>.scen for spawns/goals")
     p.add_argument("--out", default="experiments/scale.csv")
     args = p.parse_args()
 
@@ -86,13 +91,15 @@ def main():
 
     for m in args.maps:
         mapf = f"maps/bench/{m}.map"
+        scen = f"maps/bench/{m}.scen" if args.scenario else None
         for n in args.fleets:
             for seed in range(args.seeds):
                 sys.stdout = devnull
                 q_det = throughput(PIBTDetSimulation, mapf, seed, n,
-                                   args.steps, None)
+                                   args.steps, None, scenario=scen)
                 q_rand = [throughput(PIBTSimulation, mapf, seed, n, args.steps,
-                                     random.Random(1000 * r + seed))
+                                     random.Random(1000 * r + seed),
+                                     scenario=scen)
                           for r in range(args.repeats)]
                 row = {
                     "map": m, "robots": n, "seed": seed,
@@ -105,9 +112,9 @@ def main():
                 }
                 if args.repro_check:
                     row["det_reproducible"] = int(
-                        det_reproducible(mapf, seed, n, args.steps))
+                        det_reproducible(mapf, seed, n, args.steps, scen))
                     row["rand_reproducible"] = int(
-                        rand_reproducible(mapf, seed, n, args.steps))
+                        rand_reproducible(mapf, seed, n, args.steps, scen))
                 sys.stdout = real
                 rows.append(row)
                 done += 1

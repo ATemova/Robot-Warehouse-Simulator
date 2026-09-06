@@ -22,6 +22,7 @@ class Simulation:
         max_steps=1000,
         lifelong=False,
         tasks_per_robot=None,
+        scenario=None,
     ):
         random.seed(seed)
 
@@ -63,7 +64,29 @@ class Simulation:
         if len(self.free_cells) < num_robots:
             raise RuntimeError("Not enough free cells to place all robots")
 
-        spawn_cells = random.sample(self.free_cells, num_robots)
+        # Scenario mode: spawns and the goal pool come from an official
+        # MovingAI .scen file, so runs match the published benchmark rather
+        # than using random spawns/tasks. The first num_robots start cells
+        # are the spawns; the scenario goals form the lifelong task pool.
+        self._scen_goals = None
+        self._scen_ptr = 0
+        if scenario is not None:
+            from .scenario import load_scen
+            pairs = load_scen(scenario)
+            if len(pairs) < num_robots:
+                raise RuntimeError(
+                    f"Scenario has {len(pairs)} agents < num_robots={num_robots}")
+            starts = [s for s, _ in pairs[:num_robots]]
+            # keep only starts that are actually free on this map
+            starts = [c for c in starts if self.grid.is_free(*c)]
+            if len(starts) < num_robots:
+                raise RuntimeError("Scenario starts do not fit the map")
+            spawn_cells = starts
+            self._scen_goals = [g for _, g in pairs
+                                if self.grid.is_free(*g)]
+        else:
+            spawn_cells = random.sample(self.free_cells, num_robots)
+
         self.robots = [
             Robot(x, y, self.grid, i + 1, algorithm=self.algorithm)
             for i, (x, y) in enumerate(spawn_cells)
@@ -272,6 +295,25 @@ class Simulation:
     # ---- task generation --------------------------------------------
 
     def _generate_tasks(self, num_tasks):
+        # Scenario mode: build pickup->delivery jobs from the official .scen
+        # goal list, cycling through it deterministically. Consecutive goals
+        # form (pickup, dropoff) pairs so the workload matches the benchmark.
+        if self._scen_goals:
+            tasks = []
+            goals = self._scen_goals
+            gid = len(getattr(self, "tasks", []))  # continue numbering
+            while len(tasks) < num_tasks:
+                pu = goals[self._scen_ptr % len(goals)]
+                do = goals[(self._scen_ptr + 1) % len(goals)]
+                self._scen_ptr += 1
+                if pu == do:
+                    continue
+                gid += 1
+                tasks.append(Task(pu, do, task_id=gid))
+                if len(goals) == 1:
+                    break
+            return tasks
+
         tasks = []
         attempts = 0
         planner = bfs if self.algorithm == "bfs" else astar
