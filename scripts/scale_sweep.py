@@ -24,7 +24,8 @@ import statistics as st
 import sys
 import time
 
-from warehouse import PIBTSimulation, PIBTDetSimulation
+from warehouse import (PIBTSimulation, PIBTDetSimulation,
+                       LaCAMSimulation, LaCAMDetSimulation)
 
 DEFAULT_MAPS = ["warehouse-small", "warehouse-medium",
                 "warehouse-large", "warehouse-tight"]
@@ -79,10 +80,14 @@ def main():
                    help="also record reproducibility flags (slower)")
     p.add_argument("--scenario", action="store_true",
                    help="use official maps/bench/<map>.scen for spawns/goals")
+    p.add_argument("--pair", choices=["pibt", "lacam"], default="pibt",
+                   help="planner family: pibt (default) or lacam")
     p.add_argument("--out", default="experiments/scale.csv")
     args = p.parse_args()
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    DET = {"pibt": PIBTDetSimulation, "lacam": LaCAMDetSimulation}[args.pair]
+    RND = {"pibt": PIBTSimulation, "lacam": LaCAMSimulation}[args.pair]
     devnull, real = open(os.devnull, "w"), sys.stdout
 
     rows = []
@@ -95,9 +100,9 @@ def main():
         for n in args.fleets:
             for seed in range(args.seeds):
                 sys.stdout = devnull
-                q_det = throughput(PIBTDetSimulation, mapf, seed, n,
+                q_det = throughput(DET, mapf, seed, n,
                                    args.steps, None, scenario=scen)
-                q_rand = [throughput(PIBTSimulation, mapf, seed, n, args.steps,
+                q_rand = [throughput(RND, mapf, seed, n, args.steps,
                                      random.Random(1000 * r + seed),
                                      scenario=scen)
                           for r in range(args.repeats)]

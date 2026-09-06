@@ -10,6 +10,7 @@ import time
 
 from .simulation import Simulation
 from .pibt import PIBTSimulation, PIBTDetSimulation
+from .lacam_sim import LaCAMSimulation, LaCAMDetSimulation
 
 MAPS = [
     "maps/warehouse_small.txt",
@@ -21,6 +22,8 @@ PLANNERS = {
     "ours": Simulation,
     "pibt": PIBTSimulation,
     "pibt-det": PIBTDetSimulation,
+    "lacam": LaCAMSimulation,
+    "lacam-det": LaCAMDetSimulation,
 }
 
 
