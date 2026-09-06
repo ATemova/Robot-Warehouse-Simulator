@@ -2,10 +2,11 @@
   <a href="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml">
     <img src="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
-  <img src="https://img.shields.io/badge/tests-19%20passing-brightgreen?style=flat-square" />
+  <img src="https://img.shields.io/badge/tests-32%20passing-brightgreen?style=flat-square" />
   <img src="https://img.shields.io/badge/Python-3.9--3.13-blue?style=flat-square&logo=python" />
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" />
-  <img src="https://img.shields.io/badge/planners-ours%20%7C%20PIBT%20%7C%20PIBT--det-33415c?style=flat-square" />
+  <img src="https://img.shields.io/badge/planners-PIBT%20%7C%20PIBT--det%20%7C%20LaCAM%20%7C%20reservation-33415c?style=flat-square" />
+  <img src="https://img.shields.io/badge/benchmarks-MovingAI%20supported-blue?style=flat-square" />
   <img src="https://img.shields.io/badge/runs-fully%20reproducible-brightgreen?style=flat-square" />
 </p>
 
@@ -16,114 +17,114 @@ A deterministic, grid-based multi-robot warehouse simulator used to study
 and **the reproducibility/throughput trade-off of tie-breaking** in
 priority-based Multi-Agent Path Finding (MAPF).
 
-The repository compares three planners in one simulator, on identical maps,
-spawns, tasks, and seeds:
+It compares planners in one simulator, on identical maps, spawns, tasks, and
+seeds:
 
 | Planner | What it is | Reproducible? |
 |---|---|---|
-| **ours** | reservation-based, static ID-priority, deadlock recovery | ✅ yes |
 | **PIBT** | Priority Inheritance with Backtracking, *random* tie-break | ❌ no (unseeded) |
 | **PIBT-det** | same PIBT with a *deterministic* (canonical) tie-break | ✅ yes |
+| **reservation (ours)** | static ID-priority + deadlock recovery; slow, used as a fully reproducible reference | ✅ yes |
+| **LaCAM / LaCAM-det** | validated LaCAM solver + lifelong wrapper (see caveat below) | ✅ / ❌ |
 
 Every run is reproducible from `(map, robots, seed)`, and every reported
-number regenerates from the released seeds.
+number regenerates from released seeds.
 
 ## Findings
 
-This is a study, and its contributions are the findings — not a claim that any
-one planner is best. Three hold up across the full sweep (see `experiments/`):
+This is a study; its contributions are the findings, not a claim that any one
+planner is best.
 
 1. **Corridor constraint, not obstacle count, drives contention.** As layouts
-   narrow (open → rack-grid → single-file aisles), mean wait rises 14 → 24 → 34
-   (6-robot) and completion falls 30/30 → 29/30 → 22/30. What predicts overhead
-   is the fraction of single-file (degree ≤ 2) cells and the loss of detours —
-   not raw obstacle density (the dense map has fewer obstacles than a
-   corridor-grid yet the highest overhead).
+   narrow (open → rack-grid → single-file aisles), mean wait per robot rises
+   14 → 24 → 34 (6-robot) and completion falls 30/30 → 29/30 → 22/30. What
+   predicts overhead is the fraction of single-file (degree ≤ 2) cells and the
+   loss of detours — not raw obstacle density.
 
 2. **Reproducibility is cheap — a bespoke reservation stack is not needed for
    it.** Under *unseeded* tie entropy (modelling real deployment), standard
-   PIBT diverges on every scenario (0/30 reproducible), while a one-line
-   deterministic tie-break makes PIBT fully reproducible (30/30) — at ~300×
-   lower wait and higher completion than the reservation framework. The
-   framework here is the *motivating baseline* that makes this point concrete.
+   PIBT diverges on every scenario (0/340 reproducible), while a one-line
+   deterministic tie-break makes PIBT fully reproducible (340/340) at ~300×
+   lower wait and higher completion than the reservation framework.
 
 3. **Deterministic tie-breaking is not free under congestion.** In a lifelong
-   task regime (pool scaled to fleet), the deterministic tie-break costs PIBT a
-   small but consistent, statistically significant throughput penalty vs. the
-   random tie-break (~0.6–2.6%), growing with density and fleet size
-   (dense-15: −2.44 tasks, t = −4.24, p < 0.001). Canonical ordering imposes a
-   fixed spatial bias that produces recurring micro-jams; random breaking
-   spreads the load. So reproducibility is free on completion/wait in light
-   regimes, but carries a quantified throughput cost when heavily congested.
+   regime (task pool scaled to the fleet) on warehouse-benchmark layouts at
+   **20–160 robots**, the deterministic tie-break costs a consistent,
+   statistically significant throughput penalty vs. random tie-breaking that
+   **grows with fleet size and corridor constraint** (up to ≈ −7% on
+   procedurally generated maps). It **holds and strengthens on the official
+   MovingAI `warehouse-10-20-10-2-1` benchmark** (−3.5% to −9.8%, worse on
+   15/15 seeds, p as low as 10⁻²⁶⁸; reproducibility 60/60 for PIBT-det vs 0/60
+   for PIBT). Mechanism: canonical ordering imposes a fixed spatial bias that
+   produces recurring micro-jams; random breaking disperses the load.
+
+## Planners and the LaCAM caveat
+
+The PIBT / PIBT-det comparison is the core result. The repository also
+includes a **complete, validated LaCAM solver** (`src/warehouse/lacam.py`;
+Okumura, AAAI 2023) — two-level search with lazy constraint addition, verified
+on tight cyclic instances (ring rotations) that separate a correct
+implementation from a degenerate PIBT loop.
+
+> **Honest caveat.** In the lifelong *warehouse-throughput* regime studied
+> here, LaCAM's high-level search rarely changes the per-step decision, so its
+> behaviour coincides with PIBT's. The `lacam` / `lacam-det` planners run and
+> are tested, but they do **not** provide an *independent* baseline in this
+> regime, and this repository does **not** claim the tie-break effect
+> "generalises to LaCAM." A genuinely distinct LaCAM comparison (bounded-horizon
+> one-shot, or deeper search) remains future work.
 
 ## Architecture
 
-All three planners share one simulator: a graph model, BFS planner, and a
-synchronous timestep loop. The reservation framework adds an ID-priority
-resolver and deadlock recovery; the PIBT planners swap in priority-inheritance
-with either a random or a canonical tie-break.
+All planners share one simulator: a graph model, BFS distance computation, a
+task allocator (finite or lifelong pool), and a synchronous timestep loop.
+They differ only in the coordination layer.
 
 ```mermaid
 %%{init: {"flowchart": {"htmlLabels": false, "curve": "linear"}} }%%
 flowchart TD
-    T["Task Allocator<br/>nearest-task, lifelong or finite pool"]
+    T["Task Allocator<br/>nearest-task, finite or lifelong pool"]
     P["BFS Path Planner<br/>per-robot, canonical order"]
-    C["Coordination layer<br/>reservation (ours) OR PIBT / PIBT-det"]
-    D["Deadlock Detector and Recovery<br/>timeout, temp-block, idle-yield (ours)"]
+    C["Coordination layer<br/>PIBT / PIBT-det / LaCAM / reservation"]
     ENV["Simulator / Environment<br/>graph G=(V,E), synchronous timesteps"]
-    M["Metrics and Trace<br/>W, Q, D, tie stats to CSV"]
+    M["Metrics and Trace<br/>W, Q, reproducibility, tie stats to CSV"]
 
     T -->|tasks| P
     P -->|paths| C
-    C -->|approved moves| D
-    D -->|execute| ENV
+    C -->|approved moves| ENV
     ENV -->|goal reached| T
     ENV --> M
 
     classDef layer fill:#4c78c9,stroke:#dfe8fb,stroke-width:1px,color:#ffffff;
     classDef env fill:#3f9e6b,stroke:#dff0e6,stroke-width:1px,color:#ffffff;
     classDef out fill:#c9852f,stroke:#f7ecd8,stroke-width:1px,color:#ffffff;
-    class T,P,C,D layer;
+    class T,P,C layer;
     class ENV env;
     class M out;
 ```
 
-## What the system does
+## Benchmarks
 
-- **Environment** — 2D grid loaded from a `.txt` map; free cells and static
-  obstacles.
-- **Path planning** — Breadth-First Search with a fixed canonical neighbour
-  order (up, right, down, left), giving a unique shortest path per (start, goal).
-- **Task allocation** — centralized nearest-task dispatch. A finite pool
-  (default) or a **lifelong** pool scaled to the fleet and replenished each step
-  (`lifelong=True`), which sustains congestion for the tie-break study.
-- **Planners** —
-  - *ours:* reservation layer with static ID-priority; a deterministic fixpoint
-    resolver prevents vertex, stationary-cell, and head-on-swap collisions;
-    two-stage deadlock recovery (idle-yield + temporary cell blocking).
-  - *PIBT / PIBT-det:* priority inheritance with backtracking; random vs.
-    canonical tie-break among equal-distance candidate cells.
+Two families of maps are supported:
 
-## Layouts
-
-Three maps span a measured gradient of corridor constraint:
-
-| Layout | Size | Obstacle | Mean degree | Single-file cells |
-|---|---|---|---|---|
-| `small`  | 26×20 | 23.1% | 3.67 | 1%  |
-| `medium` | 30×19 | 37.5% | 3.28 | 6%  |
-| `dense`  | 30×19 | 48.1% | 2.89 | 42% |
-
-Long shelf racks separated by aisles, in the style of real warehouse floor
-plans; layouts differ in rack density and aisle width.
+- **Constraint-gradient layouts** (`maps/*.txt`) — small hand-designed maps
+  isolating the structural driver of contention (Finding 1).
+- **Warehouse-scale layouts** (`maps/bench/*.map`) in the standard
+  **MovingAI/Stern** `.map` format, plus **`.scen` scenario support** for the
+  official spawn/goal sets. Drop the official MovingAI `warehouse-*.map` and
+  matching `.scen` (renamed to the map's base name) into `maps/bench/` and the
+  pipeline runs on them directly.
 
 ## Repository layout
 
 ```
-src/warehouse/   core package (grid, planning, reservation, PIBT, PIBT-det, recovery)
-scripts/         experiment sweep, aggregation, figures, tie-break study
-tests/           headless test suite (19 tests, no GUI deps)
-maps/            warehouse layouts
+src/warehouse/   core package: grid (+ MovingAI .map), planning, reservation,
+                 PIBT / PIBT-det, LaCAM solver (lacam.py) + lifelong wrapper,
+                 scenario (.scen) loader, lifelong task model
+scripts/         experiment sweeps, aggregation + significance, figures,
+                 reproducibility + tie-break studies, benchmark-map generator
+tests/           headless test suite (32 tests, no GUI deps)
+maps/            hand-designed layouts; maps/bench/ for MovingAI-format maps
 paper/           LaTeX source
 experiments/     generated metrics + findings
 ```
@@ -131,21 +132,33 @@ experiments/     generated metrics + findings
 ## Quick start
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv311 && source .venv311/bin/activate
 pip install -e ".[dev]"          # core has no third-party deps; dev adds pytest
 
-# Single run with 2D visualization (pygame; needs the viz extra)
+# Single run with 2D visualization (needs the viz extra)
 python -m warehouse --map maps/warehouse_medium.txt --robots 6
-
-# Full sweep: 3 maps x {4,6} robots x 30 seeds, all three planners
-python scripts/run_experiments.py --planners ours pibt pibt-det   # -> experiments/metrics.csv
-python scripts/aggregate_results.py experiments/metrics.csv
 
 # Reproducibility experiment (Finding 2): unseeded tie entropy
 python scripts/reproducibility.py
 
-# Tie-break trade-off search (Finding 3): does determinism ever hurt?
-python scripts/adversarial_tiebreak.py --seeds 60 --repeats 15
+# Tie-break trade-off at scale (Finding 3), generated benchmark maps
+python scripts/make_benchmark_maps.py
+python scripts/scale_sweep.py \
+    --maps warehouse-small warehouse-medium warehouse-tight \
+    --fleets 20 40 60 80 100 --seeds 20 --repeats 12 \
+    --repro-check --out experiments/scale_main.csv
+python scripts/aggregate_tiebreak.py experiments/scale_main.csv
+
+# Same study on an OFFICIAL MovingAI benchmark
+#   put warehouse-10-20-10-2-1.map and .scen in maps/bench/ (matching names)
+python scripts/scale_sweep.py --maps warehouse-10-20-10-2-1 \
+    --fleets 40 80 120 160 --seeds 15 --repeats 10 \
+    --scenario --repro-check --out experiments/official.csv
+python scripts/aggregate_tiebreak.py experiments/official.csv
+
+# Run the LaCAM family instead of PIBT (see caveat above)
+python scripts/scale_sweep.py --maps warehouse-small --fleets 20 40 \
+    --pair lacam --out experiments/lacam.csv
 ```
 
 On macOS use `python3 -m pip ...` if `pip` is not on your PATH.
@@ -157,24 +170,27 @@ Headless, no GUI, no third-party dependencies; CI runs them on Python
 
 ```bash
 pip install -e ".[dev]"
-pytest        # 19 tests: resolver safety, no-collision, determinism,
-              # PIBT/PIBT-det, lifelong replenishment, reproducibility
+pytest        # 32 tests: resolver safety, no-collision, determinism,
+              # PIBT / PIBT-det, lifelong replenishment, reproducibility,
+              # benchmark .map + .scen loading, and the LaCAM solver
+              # (incl. ring-rotation completeness) + lifelong wrapper
 ```
 
 ## Reproducibility
 
-Fully deterministic given `(map, robots, seed)`; the reservation framework and
-PIBT-det additionally reproduce identical trajectories even under unseeded tie
-entropy. The released seeds regenerate every table and figure. The repository
-is public and runnable end to end.
+Fully deterministic given `(map, robots, seed)`; PIBT-det, the reservation
+reference, and LaCAM-det additionally reproduce identical trajectories even
+under unseeded tie entropy, whereas standard PIBT does not. Released seeds
+regenerate every table and figure. The repository is public and runnable end
+to end.
 
 ## How to cite
 
 ```bibtex
 @misc{temova2026warehouse,
   author = {Anastasija Temova},
-  title  = {Multi-Robot Warehouse Coordination: Corridor Constraint and the
-            Reproducibility/Throughput Trade-off of Tie-Breaking in MAPF},
+  title  = {Corridor Constraint and the Reproducibility/Throughput Trade-off
+            of Tie-Breaking in Multi-Robot Path Finding},
   year   = {2026},
   url    = {https://github.com/ATemova/Robot-Warehouse-Simulator}
 }
