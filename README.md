@@ -2,162 +2,152 @@
   <a href="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml">
     <img src="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
-  <img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/tests-13%20passing-brightgreen?style=flat-square" />
+  <img src="https://img.shields.io/badge/tests-35%20passing-brightgreen?style=flat-square" />
   <img src="https://img.shields.io/badge/Python-3.9--3.13-blue?style=flat-square&logo=python" />
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" />
-  <img src="https://img.shields.io/badge/Simulation-Deterministic-8a5bd0?style=flat-square" />
-  <img src="https://img.shields.io/badge/Coordination-Reservation%20Based-33415c?style=flat-square" />
-  <img src="https://img.shields.io/badge/Baseline-PIBT-2f5d43?style=flat-square" />
-  <img src="https://img.shields.io/badge/Reproducibility-Bitwise-brightgreen?style=flat-square" />
+  <img src="https://img.shields.io/badge/benchmarks-MovingAI%20supported-blue?style=flat-square" />
+  <img src="https://img.shields.io/badge/runs-fully%20reproducible-brightgreen?style=flat-square" />
 </p>
 
-# 🤖 Deterministic Multi-Robot Warehouse Coordination
+# 🤖 Multi-Robot Warehouse Coordination — a Reproducible Study
 
-A deterministic, grid-based multi-robot warehouse simulator for studying
-**coordination, collision avoidance, congestion dynamics, and deadlock
-recovery** in spatially constrained environments.
+A deterministic, grid-based multi-robot warehouse simulator for studying **what
+drives coordination overhead** and **the reproducibility/throughput trade-off of
+tie-breaking** in priority-based Multi-Agent Path Finding (MAPF). All planners
+run in one simulator on identical maps, spawns, tasks, and seeds; every reported
+number regenerates from released seeds. Full detail is in the paper
+(`paper/`).
 
-This repository is the reference implementation for the paper:
+## Findings
 
-> **Deterministic Multi-Robot Warehouse Coordination Using
-> Reservation-Based Collision Avoidance and Deadlock Recovery**
+1. **Corridor constraint, not obstacle count, drives contention** (tracks the
+   single-file cell fraction).
+2. **Reproducibility is cheap** — a one-line deterministic tie-break makes PIBT
+   fully reproducible without a bespoke reservation stack.
+3. **Canonical determinism costs throughput** — a significant penalty that grows
+   with congestion and constraint (up to ≈ −9.8% on the official MovingAI
+   benchmark).
+4. **A load-dispersing deterministic tie-break recovers most of it** — matching
+   random PIBT's throughput on the tested configurations while staying bitwise
+   reproducible, indicating the penalty is an artifact of canonical ordering
+   rather than of determinism itself.
 
-Every coordination decision is a stateless function of agent ID and
-observable state, so runs are **bitwise-reproducible** from their seed —
-the same trajectories and metrics every time. Everything in the paper
-(all tables and figures) regenerates from the released seeds.
+## Planners
+
+| Planner | Tie-break | Reproducible? |
+|---|---|---|
+| **PIBT** | random | ❌ (unseeded) |
+| **PIBT-det** | canonical | ✅ |
+| **PIBT-disp** | load-dispersing hash | ✅ |
+| **reservation (ours)** | static ID-priority + recovery (slow reference) | ✅ |
+| **LaCAM / LaCAM-det** | validated solver + wrapper (see caveat) | ✅ / ❌ |
+
+> **LaCAM caveat.** A complete, validated LaCAM solver is included
+> (`src/warehouse/lacam.py`; verified on ring-rotation instances). In the
+> lifelong warehouse regime its search rarely fires, so it coincides with PIBT
+> and is **not** an independent baseline here; the repo makes no
+> "generalises to LaCAM" claim. Future work.
 
 ## Architecture
 
-The framework is a four-layer pipeline over a synchronous timestep loop.
-Each layer is a deterministic function of observable state; the PIBT
-baseline runs in the same simulator on identical maps, seeds, and tasks.
+All planners share one simulator — a graph model, BFS distance computation, a
+task allocator (finite or lifelong pool), and a synchronous timestep loop —
+differing only in the coordination layer.
 
-<p align="center">
-  <img src="images/architecture.png" alt="Architecture" width="720" />
-</p>
+```mermaid
+%%{init: {"flowchart": {"htmlLabels": false, "curve": "linear"}} }%%
+flowchart TD
+    T["Task Allocator<br/>nearest-task, finite or lifelong pool"]
+    P["BFS Path Planner<br/>per-robot, canonical order"]
+    C["Coordination layer<br/>PIBT / PIBT-det / PIBT-disp / LaCAM / reservation"]
+    ENV["Simulator / Environment<br/>graph G=(V,E), synchronous timesteps"]
+    M["Metrics and Trace<br/>W, Q, reproducibility, tie stats to CSV"]
 
-The four blue layers are the deterministic coordination pipeline; green
-is the simulator, purple the PIBT baseline (same maps/seeds/tasks), amber
-the metrics output.
+    T -->|tasks| P
+    P -->|paths| C
+    C -->|approved moves| ENV
+    ENV -->|goal reached| T
+    ENV --> M
 
-## What the system does
+    classDef layer fill:#4c78c9,stroke:#dfe8fb,stroke-width:1px,color:#ffffff;
+    classDef env fill:#3f9e6b,stroke:#dff0e6,stroke-width:1px,color:#ffffff;
+    classDef out fill:#c9852f,stroke:#f7ecd8,stroke-width:1px,color:#ffffff;
+    class T,P,C layer;
+    class ENV env;
+    class M out;
+```
 
-- **Environment** — 2D grid loaded from a `.txt` map; free cells and
-  static obstacles.
-- **Path planning** — Breadth-First Search with a fixed canonical
-  neighbour order (up, right, down, left), giving a unique shortest path
-  per (start, goal). A* is available for comparison.
-- **Task allocation** — centralized nearest-task dispatch over a finite
-  pickup–delivery pool.
-- **Collision avoidance** — reservation layer with static ID-based
-  priority. A deterministic fixpoint resolver prevents vertex conflicts,
-  moves into cells held by stationary robots, and head-on swaps, while
-  letting chains of followers advance in a single step.
-- **Deadlock detection** — O(1)-per-timestep progress timeout.
-- **Deadlock recovery** — two stages: (1) idle robots parked on a cell a
-  blocked robot needs yield to a free neighbour; (2) remaining blocked
-  robots replan with their contested cell temporarily marked as an
-  obstacle (descending ID order; symmetric swaps broken by diverting the
-  lower-ID robot).
-- **PIBT baseline** — Priority Inheritance with Backtracking re-implemented
-  in the same simulator, on identical spawns/tasks/seeds, for comparison.
+## Benchmarks
 
-## Layouts
-
-Three maps span a gradient of corridor constraint (measured):
-
-| Layout | Size | Obstacle | Mean degree | Single-file cells |
-|---|---|---|---|---|
-| `small`  | 26×20 | 23.1% | 3.67 | 1%  |
-| `medium` | 30×19 | 37.5% | 3.28 | 6%  |
-| `dense`  | 30×19 | 48.1% | 2.89 | 42% |
-
-Long shelf racks separated by aisles, in the style of real warehouse
-floor plans; layouts differ in rack density and aisle width.
+- **Constraint-gradient layouts** (`maps/*.txt`) — small hand-designed maps.
+- **Warehouse-scale layouts** (`maps/bench/*.map`) in standard **MovingAI/Stern**
+  format, with **`.scen` support**. Drop the official MovingAI `warehouse-*.map`
+  and its `.scen` (renamed to the map's base name) into `maps/bench/` to run on
+  them directly.
 
 ## Repository layout
 
 ```
-src/warehouse/   core package (grid, planning, reservation, PIBT, recovery)
-scripts/         experiment sweep, aggregation, figures
-tests/           headless test suite (13 tests, no GUI deps)
-maps/            warehouse layouts
-paper/           LaTeX source (references ../images)
-experiments/     generated metrics CSVs
+src/warehouse/   grid (+ MovingAI .map), BFS planning, reservation,
+                 PIBT / PIBT-det / PIBT-disp, LaCAM solver + lifelong wrapper,
+                 scenario (.scen) loader, lifelong task model
+scripts/         experiment sweeps, aggregation + significance, figures,
+                 reproducibility + tie-break studies, benchmark-map generator
+tests/           headless test suite (35 tests, no GUI deps)
+maps/            hand-designed layouts; maps/bench/ for MovingAI-format maps
+paper/           LaTeX source
+experiments/     generated metrics (regenerated by the scripts below)
 ```
 
 ## Quick start
 
 ```bash
-pip install -e ".[viz]"          # install the package + visualization deps
+python3 -m venv .venv311 && source .venv311/bin/activate
+pip install -e ".[dev]"
 
-# Single run with 2D visualization (pygame)
+# Single run with 2D visualization
 python -m warehouse --map maps/warehouse_medium.txt --robots 6
 
-# Headless run, save per-run metrics
-python -m warehouse --map maps/warehouse_dense.txt --no-render --output results/run.csv
+# Reproducibility (Finding 2): unseeded tie entropy
+python scripts/reproducibility.py
 
-# Full experiment sweep: 3 maps x {4,6} robots x 30 seeds, both planners
-python scripts/run_experiments.py --planners ours pibt   # -> experiments/metrics.csv
+# Tie-break trade-off at scale (Findings 3–4) on generated benchmark maps
+python scripts/make_benchmark_maps.py
+python scripts/scale_sweep.py \
+    --maps warehouse-small warehouse-medium warehouse-tight \
+    --fleets 20 40 60 80 100 --seeds 20 --repeats 12 \
+    --repro-check --out experiments/scale.csv
+python scripts/aggregate_tiebreak.py experiments/scale.csv
 
-# Aggregate: per-config mean/std/median/IQR/CV + Ours-vs-PIBT comparison
-python scripts/aggregate_results.py experiments/metrics.csv
+# Canonical vs load-dispersing vs random tie-break (Finding 4)
+python scripts/run_experiments.py --planners pibt-det pibt-disp pibt \
+    --out experiments/disp.csv
+python scripts/aggregate_results.py experiments/disp.csv
 
-# Regenerate all paper figures from the maps and CSV
-python scripts/make_figures.py                           # -> images/
+# Same study on an OFFICIAL MovingAI benchmark
+#   put warehouse-10-20-10-2-1.map + .scen (matching names) in maps/bench/
+python scripts/scale_sweep.py --maps warehouse-10-20-10-2-1 \
+    --fleets 40 80 120 160 --seeds 15 --repeats 10 \
+    --scenario --repro-check --out experiments/official.csv
+python scripts/aggregate_tiebreak.py experiments/official.csv
 ```
 
-Controls in the 3D view (`--three-d`, ursina): `SPACE` to pause/resume.
-On macOS, use `python3 -m pip ...` if `pip` is not on your PATH.
-
-## Metrics
-
-Per run: total moves `T`, mean wait per robot `W`, tasks completed `Q`,
-deadlock events `D`, single-robot wait share, and (PIBT only) the
-tie-break fraction. All exported to CSV for aggregation.
-
-## Findings (180 runs per planner)
-
-- **Corridor constraint, not obstacle count, drives contention.** Mean
-  wait (6-robot) rises from ~14 (open) to ~24 (medium) to ~34 (dense),
-  tracking the fraction of single-file aisle cells.
-- **Overhead is bimodal** (CV ≈ 0.8–1.5): most runs finish quickly, a
-  minority stall — driven by spawn position relative to constrained cells.
-- **Recovery resolves most deadlocks** (358 events; 165/180 runs
-  complete). The residual failure mode is an idle robot parked on a cell
-  another robot needs, with no free neighbour to yield to.
-- **Determinism has a real throughput cost.** PIBT's adaptive pushing
-  waits ≈ 0 and completes every run; this framework trades that
-  throughput for bitwise reproducibility and auditability. PIBT's random
-  tie-breaking fires in 44–54% of timesteps on the constrained layouts,
-  so its trajectories are not reproducible.
+On macOS use `python3 -m pip ...` if `pip` is not on your PATH.
 
 ## Tests
 
-The headless test suite (no GUI, no third-party deps) covers the resolver
-safety cases, no-collision and determinism guarantees, the PIBT baseline,
-and the experiment harness. CI runs it on Python 3.9–3.13.
-
 ```bash
 pip install -e ".[dev]"
-pytest
+pytest        # 35 tests, headless, no GUI deps; CI on Python 3.9–3.13
 ```
-
-## Reproducibility
-
-Fully deterministic given `(map, robots, seed)`. The released seeds
-regenerate every table and figure in the paper — this is the point of the
-project, and the repository is public and runnable end to end.
 
 ## How to cite
 
 ```bibtex
 @misc{temova2026warehouse,
   author = {Anastasija Temova},
-  title  = {Deterministic Multi-Robot Warehouse Coordination Using
-            Reservation-Based Collision Avoidance and Deadlock Recovery},
+  title  = {Corridor Constraint and the Reproducibility/Throughput Trade-off
+            of Tie-Breaking in Multi-Robot Path Finding},
   year   = {2026},
   url    = {https://github.com/ATemova/Robot-Warehouse-Simulator}
 }
