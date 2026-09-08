@@ -36,11 +36,12 @@ class PIBTSimulation(Simulation):
     deterministic = False
 
     # Deterministic tie-break ordering key over candidate cells (x, y).
-    # Default is canonical ascending; subclasses/experiments can override to
-    # test whether an observed failure is intrinsic to determinism or an
+    # Default is canonical ascending; subclasses/experiments override it to
+    # test whether an observed effect is intrinsic to determinism or an
     # artifact of one particular fixed order.
-    @staticmethod
-    def det_key(cell):
+    def det_key(self, cell, agent, goal):
+        # Canonical order: every agent prefers the same cell ordering. This
+        # is the baseline deterministic tie-break (induces correlated jams).
         return cell
 
     def __init__(self, *args, tie_rng=None, **kwargs):
@@ -157,7 +158,7 @@ class PIBTSimulation(Simulation):
             group = cands[i:j]
             if len(group) > 1:
                 if self.deterministic:
-                    group.sort(key=self.det_key)  # fixed, reproducible order
+                    group.sort(key=lambda v: self.det_key(v, ai, goal))
                 else:
                     self._tie_rng.shuffle(group)  # random tie-break
             ordered.extend(group)
@@ -217,3 +218,29 @@ class PIBTDetSimulation(PIBTSimulation):
     from the throughput cost of determinism alone.
     """
     deterministic = True
+
+
+class PIBTDispSimulation(PIBTSimulation):
+    """PIBT with a LOAD-DISPERSING deterministic tie-break.
+
+    Fully deterministic and reproducible -- the tie-break is a pure function
+    of (agent id, goal, cell) -- but decorrelated across agents: a fixed hash
+    gives each agent its own stable preference among equal-distance cells, so
+    agents do not all funnel toward the same cell. The aim is to recover the
+    throughput canonical ordering gives up while keeping bitwise
+    reproducibility.
+    """
+    deterministic = True
+
+    def det_key(self, cell, agent, goal):
+        # Explicit deterministic hash (not Python's salted hash()) so the
+        # ordering is identical across processes and interpreters -- the
+        # reproducibility guarantee must not depend on CPython internals.
+        x, y = cell
+        gx, gy = goal
+        h = (agent.id * 2654435761 + gx * 40503 + gy * 2246822519
+             + x * 3266489917 + y * 668265263) & 0xFFFFFFFF
+        h ^= (h >> 15)
+        h = (h * 2246822519) & 0xFFFFFFFF
+        h ^= (h >> 13)
+        return h

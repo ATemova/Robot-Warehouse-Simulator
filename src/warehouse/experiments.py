@@ -9,7 +9,7 @@ import sys
 import time
 
 from .simulation import Simulation
-from .pibt import PIBTSimulation, PIBTDetSimulation
+from .pibt import PIBTSimulation, PIBTDetSimulation, PIBTDispSimulation
 from .lacam_sim import LaCAMSimulation, LaCAMDetSimulation
 
 MAPS = [
@@ -22,6 +22,7 @@ PLANNERS = {
     "ours": Simulation,
     "pibt": PIBTSimulation,
     "pibt-det": PIBTDetSimulation,
+    "pibt-disp": PIBTDispSimulation,
     "lacam": LaCAMSimulation,
     "lacam-det": LaCAMDetSimulation,
 }
