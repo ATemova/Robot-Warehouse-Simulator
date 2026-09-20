@@ -1,6 +1,6 @@
 """Tests for the lifelong LaCAM planner (collision-free, throughput,
 reproducibility) so it is a trustworthy fourth planner in the study."""
-from warehouse import LaCAMSimulation, LaCAMDetSimulation
+from warehouse import LaCAMDetSimulation, LaCAMSimulation
 
 
 def _run(cls, mp, n=20, steps=80, tie_rng=None):

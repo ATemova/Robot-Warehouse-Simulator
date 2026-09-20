@@ -1,12 +1,16 @@
-import os
+"""Discrete-time simulation core: synchronous timestep loop, ID-priority
+conflict resolution, deadlock detection/recovery, and the finite and lifelong
+task regimes."""
+
 import csv
+import os
 import random
 
 from .grid import Grid
+from .pathfinding import astar, bfs
 from .robot import Robot
-from .task import Task
 from .scheduler import Scheduler
-from .pathfinding import bfs, astar
+from .task import Task
 
 
 class Simulation:
@@ -348,6 +352,7 @@ class Simulation:
 
         if render:
             import pygame
+
             from .renderer import Renderer
             self.renderer = Renderer(self.grid)
             clock = pygame.time.Clock()

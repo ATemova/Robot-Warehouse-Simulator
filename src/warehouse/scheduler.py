@@ -1,3 +1,6 @@
+"""Centralized task allocator: assigns each idle robot its nearest available
+task by BFS distance."""
+
 class Scheduler:
     """Centralised task dispatcher.
 

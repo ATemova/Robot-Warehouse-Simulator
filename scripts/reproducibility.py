@@ -23,7 +23,7 @@ import argparse
 import random
 import sys
 
-from warehouse import Simulation, PIBTSimulation, PIBTDetSimulation
+from warehouse import PIBTDetSimulation, PIBTSimulation, Simulation
 
 MAPS = ["small", "medium", "dense"]
 METHODS = [("ours", Simulation, False),

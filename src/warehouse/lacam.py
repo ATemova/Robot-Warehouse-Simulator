@@ -13,8 +13,7 @@ Reference: K. Okumura, "LaCAM: Search-Based Algorithm for Quick Multi-Agent
 Pathfinding," AAAI 2023.
 """
 import random
-from collections import deque, defaultdict
-
+from collections import deque
 
 # ---- distance oracle (BFS from each goal) ---------------------------------
 

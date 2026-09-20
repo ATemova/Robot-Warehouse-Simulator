@@ -4,7 +4,6 @@ import tempfile
 
 from warehouse import Grid, PIBTDetSimulation
 
-
 BENCH = """type octile
 height 4
 width 5

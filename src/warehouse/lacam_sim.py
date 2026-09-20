@@ -13,9 +13,9 @@ constraint idea of LaCAM applied online), preferring a configuration that
 advances the most blocked agents. Deterministic vs random tie-breaking is the
 same switch used for PIBT, so the reproducibility comparison is apples-to-apples.
 """
+from .lacam import DistTable, _pibt_config
 from .pibt import PIBTSimulation
 from .robot import Robot
-from .lacam import _pibt_config, DistTable
 
 
 class LaCAMSimulation(PIBTSimulation):

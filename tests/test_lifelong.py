@@ -6,7 +6,7 @@ scales well beyond the initial pool. This must hold for BOTH the base
 simulation and the PIBT planners (the replenish call is easy to omit from a
 step() override -- that bug is what these tests catch).
 """
-from warehouse import Simulation, PIBTSimulation, PIBTDetSimulation
+from warehouse import PIBTDetSimulation, PIBTSimulation, Simulation
 
 
 def _throughput(cls, map_file, robots=6, steps=200):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "warehouse-coordination"
-version = "1.0.0"
+version = "2.0.0"
 description = "Deterministic multi-robot warehouse coordination simulator"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -31,3 +31,17 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+# Pragmatic rule set for a research codebase: pyflakes + a few bug-catchers,
+# not full style enforcement.
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "E702", "E731"]  # long lines, compact semicolons, and lambdas are fine in this research code
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["E402"]  # scripts insert sys.path before importing warehouse
+"tests/*" = ["E402"]

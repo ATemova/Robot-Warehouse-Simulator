@@ -1,4 +1,8 @@
+"""Command-line entry point: run a single simulation with optional 2D/3D
+visualization or headless metric output."""
+
 import argparse
+
 from .simulation import Simulation
 
 MAPS = [

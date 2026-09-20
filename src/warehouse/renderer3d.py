@@ -1,6 +1,18 @@
 from ursina import (
-    Ursina, Entity, EditorCamera, DirectionalLight, AmbientLight,
-    Text, camera, window, color, destroy, time as ursina_time, Vec3,
+    AmbientLight,
+    DirectionalLight,
+    EditorCamera,
+    Entity,
+    Text,
+    Ursina,
+    Vec3,
+    camera,
+    color,
+    destroy,
+    window,
+)
+from ursina import (
+    time as ursina_time,
 )
 
 _COL_FLOOR = color.rgb(0.75, 0.75, 0.75)

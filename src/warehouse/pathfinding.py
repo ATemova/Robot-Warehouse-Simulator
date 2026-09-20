@@ -1,6 +1,9 @@
-from collections import deque
+"""Grid path planners: BFS (canonical neighbour order, unique shortest path)
+and A*, plus distance-field helpers."""
+
 import heapq
 import itertools
+from collections import deque
 
 
 def reconstruct_path(came_from, start, goal):

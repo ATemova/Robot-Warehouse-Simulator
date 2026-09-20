@@ -2,8 +2,10 @@
   <a href="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml">
     <img src="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
+  <img src="https://img.shields.io/badge/version-2.0.0-blue?style=flat-square" />
   <img src="https://img.shields.io/badge/tests-35%20passing-brightgreen?style=flat-square" />
   <img src="https://img.shields.io/badge/Python-3.9--3.13-blue?style=flat-square&logo=python" />
+  <img src="https://img.shields.io/badge/lint-ruff-black?style=flat-square&logo=ruff" />
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" />
   <img src="https://img.shields.io/badge/benchmarks-MovingAI%20supported-blue?style=flat-square" />
   <img src="https://img.shields.io/badge/runs-fully%20reproducible-brightgreen?style=flat-square" />
@@ -27,10 +29,9 @@ number regenerates from released seeds. Full detail is in the paper
 3. **Canonical determinism costs throughput** — a significant penalty that grows
    with congestion and constraint (up to ≈ −9.8% on the official MovingAI
    benchmark).
-4. **A load-dispersing deterministic tie-break recovers most of it** — matching
-   random PIBT's throughput on the tested configurations while staying bitwise
-   reproducible, indicating the penalty is an artifact of canonical ordering
-   rather than of determinism itself.
+4. **A load-dispersing deterministic tie-break recovers it** — matching random
+   PIBT's throughput (to within noise) while staying bitwise reproducible, so the
+   penalty is an artifact of *canonical* ordering, not of determinism itself.
 
 ## Planners
 
@@ -111,15 +112,17 @@ python -m warehouse --map maps/warehouse_medium.txt --robots 6
 # Reproducibility (Finding 2): unseeded tie entropy
 python scripts/reproducibility.py
 
-# Tie-break trade-off at scale (Findings 3–4) on generated benchmark maps
+# Generate the benchmark-format warehouse maps
 python scripts/make_benchmark_maps.py
+
+# Tie-break trade-off at scale (Finding 3): canonical determinism vs. random
 python scripts/scale_sweep.py \
     --maps warehouse-small warehouse-medium warehouse-tight \
     --fleets 20 40 60 80 100 --seeds 20 --repeats 12 \
     --repro-check --out experiments/scale.csv
 python scripts/aggregate_tiebreak.py experiments/scale.csv
 
-# Canonical vs load-dispersing vs random tie-break (Finding 4)
+# Load-dispersing vs. canonical vs. random tie-break (Finding 4)
 python scripts/run_experiments.py --planners pibt-det pibt-disp pibt \
     --out experiments/disp.csv
 python scripts/aggregate_results.py experiments/disp.csv
