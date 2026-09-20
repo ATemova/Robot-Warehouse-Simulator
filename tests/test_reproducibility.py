@@ -6,7 +6,7 @@ Under independent tie-break entropy (unseeded deployment):
 """
 import random
 
-from warehouse import Simulation, PIBTSimulation, PIBTDetSimulation
+from warehouse import PIBTDetSimulation, PIBTSimulation, Simulation
 
 
 def _trace(cls, map_file, seed, tie_rng, steps=200):

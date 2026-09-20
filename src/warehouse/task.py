@@ -1,3 +1,5 @@
+"""Pickup--delivery task: a (pickup, dropoff) pair with an id and state."""
+
 class Task:
     """A pickup -> dropoff delivery job."""
 

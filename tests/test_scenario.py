@@ -2,7 +2,7 @@
 import os
 import tempfile
 
-from warehouse import Grid, Simulation
+from warehouse import Simulation
 from warehouse.scenario import load_scen
 
 MAP = """type octile

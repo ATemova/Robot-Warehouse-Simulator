@@ -1,3 +1,6 @@
+"""Warehouse grid: free/blocked cells, 4-neighbour adjacency, and loading
+from native `.txt` maps or MovingAI/Stern `.map` files."""
+
 class Grid:
     """Static 2D occupancy grid loaded from a text map.
 

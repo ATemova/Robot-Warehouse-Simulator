@@ -24,8 +24,7 @@ import statistics as st
 import sys
 import time
 
-from warehouse import (PIBTSimulation, PIBTDetSimulation,
-                       LaCAMSimulation, LaCAMDetSimulation)
+from warehouse import LaCAMDetSimulation, LaCAMSimulation, PIBTDetSimulation, PIBTSimulation
 
 DEFAULT_MAPS = ["warehouse-small", "warehouse-medium",
                 "warehouse-large", "warehouse-tight"]

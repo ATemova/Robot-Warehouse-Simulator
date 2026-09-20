@@ -1,4 +1,7 @@
-from .pathfinding import bfs, astar
+"""Robot agent: position, current task, wait/idle counters, and per-robot
+path planning over the grid."""
+
+from .pathfinding import astar, bfs
 
 
 class Robot:

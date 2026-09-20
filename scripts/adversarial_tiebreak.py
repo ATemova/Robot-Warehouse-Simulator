@@ -25,7 +25,7 @@ import random
 import sys
 from collections import Counter
 
-from warehouse import PIBTSimulation, PIBTDetSimulation
+from warehouse import PIBTDetSimulation, PIBTSimulation
 
 MAPS = ["small", "medium", "dense"]
 
@@ -75,7 +75,7 @@ def main():
                 try:
                     kind, det, rc = classify(mp, seed, fl, args.steps,
                                              args.repeats)
-                except Exception as e:  # e.g. too many robots for the map
+                except Exception:  # e.g. too many robots for the map
                     sys.stdout = real
                     continue
                 sys.stdout = real

@@ -8,7 +8,7 @@ scaling to many agents, and correct deterministic/random behaviour.
 import random
 
 from warehouse import Grid
-from warehouse.lacam import solve, _has_collision
+from warehouse.lacam import _has_collision, solve
 
 
 def _g(rows):

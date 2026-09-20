@@ -6,7 +6,7 @@ Run from the repository root:
 """
 import argparse
 
-from warehouse.experiments import run_sweep, MAPS, FLEETS, PLANNERS
+from warehouse.experiments import FLEETS, MAPS, PLANNERS, run_sweep
 
 
 def main():

@@ -8,9 +8,9 @@ import os
 import sys
 import time
 
+from .lacam_sim import LaCAMDetSimulation, LaCAMSimulation
+from .pibt import PIBTDetSimulation, PIBTDispSimulation, PIBTSimulation
 from .simulation import Simulation
-from .pibt import PIBTSimulation, PIBTDetSimulation, PIBTDispSimulation
-from .lacam_sim import LaCAMSimulation, LaCAMDetSimulation
 
 MAPS = [
     "maps/warehouse_small.txt",
