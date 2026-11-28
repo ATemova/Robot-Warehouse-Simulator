@@ -36,21 +36,24 @@ def _blend(c, bg, a):
 
 
 class Renderer:
-    def __init__(self, grid):
+    def __init__(self, grid, cell_size=None, show_task_links=True):
         pygame.init()
         pygame.font.init()
 
         self.grid = grid
+        self.show_task_links = show_task_links
 
         self.font = pygame.font.SysFont("Helvetica Neue,Arial", 15)
         self.small_font = pygame.font.SysFont("Helvetica Neue,Arial", 12, bold=True)
         self.big_font = pygame.font.SysFont("Helvetica Neue,Arial", 24, bold=True)
         self.label_font = pygame.font.SysFont("Helvetica Neue,Arial", 13, bold=True)
 
-        display = pygame.display.Info()
-        cell_w = (display.current_w - SIDE_PANEL_WIDTH) // max(grid.width, 1)
-        cell_h = display.current_h // max(grid.height, 1)
-        self.cell_size = max(MIN_CELL_SIZE, min(MAX_CELL_SIZE, cell_w, cell_h))
+        if cell_size is None:  # fit the window to the current display
+            display = pygame.display.Info()
+            cell_w = (display.current_w - SIDE_PANEL_WIDTH) // max(grid.width, 1)
+            cell_h = display.current_h // max(grid.height, 1)
+            cell_size = max(MIN_CELL_SIZE, min(MAX_CELL_SIZE, cell_w, cell_h))
+        self.cell_size = cell_size
 
         self.map_width = grid.width * self.cell_size
         self.map_height = grid.height * self.cell_size
@@ -120,7 +123,7 @@ class Renderer:
             pc = DONE_COLOR if completed else PICKUP_COLOR
             dc = DONE_COLOR if completed else DROPOFF_COLOR
 
-            if status == "ASSIGNED" and not completed:
+            if self.show_task_links and status == "ASSIGNED" and not completed:
                 # dashed = logical pickup->dropoff link, not a route (it may cross racks)
                 self._dashed(_blend((150, 160, 175), BACKGROUND_COLOR, 0.6),
                              (px * cs + cs / 2, py * cs + cs / 2),

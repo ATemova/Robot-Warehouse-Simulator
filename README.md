@@ -11,49 +11,83 @@
   <img src="https://img.shields.io/badge/runs-fully%20reproducible-brightgreen?style=flat-square" />
 </p>
 
-# 🤖 Multi-Robot Warehouse Coordination — a Reproducible Study
+# Multi-Robot Warehouse Coordination: A Reproducible Study
 
-A deterministic, grid-based multi-robot warehouse simulator for studying **what
-drives coordination overhead** and **the reproducibility/throughput trade-off of
-tie-breaking** in priority-based Multi-Agent Path Finding (MAPF). All planners
-run in one simulator on identical maps, spawns, tasks, and seeds; every reported
-number regenerates from released seeds. Full detail is in the paper
-(`paper/`).
+A deterministic, grid-based warehouse simulator for studying two questions in
+priority-based Multi-Agent Path Finding (MAPF): **what drives coordination
+overhead** as layouts become constrained, and **what run-to-run
+reproducibility costs in throughput**. Every planner runs in the same simulator
+on identical maps, spawns, tasks and seeds. The simulator, maps, seeds and
+analysis scripts are public; the commands under [Quick start](#quick-start)
+regenerate Findings 1–3. Full methodology is in the paper (`paper/`).
 
-## Findings
+<p align="center">
+  <img src="images/readme_simulation.png" width="100%"
+       alt="Live simulator frames on the small, medium and dense layouts, with every robot carrying a task" />
+</p>
+<p align="center"><sub>
+  Live simulator frames on the three constraint-gradient layouts (reservation
+  baseline, lifelong regime). Circles are robots with their current routes;
+  <b>P</b>/<b>D</b> mark pickup and dropoff points. Regenerate with
+  <code>python scripts/make_readme_figure.py</code>.
+</sub></p>
 
-1. **Corridor constraint, not obstacle count, drives contention** (tracks the
-   single-file cell fraction).
-2. **Reproducibility is cheap** — a one-line deterministic tie-break makes PIBT
-   fully reproducible without a bespoke reservation stack.
-3. **Canonical determinism costs throughput** — a significant penalty that grows
-   with congestion and constraint (up to ≈ −9.8% on the official MovingAI
-   benchmark).
-4. **A load-dispersing deterministic tie-break recovers it** — matching random
-   PIBT's throughput (to within noise) while staying bitwise reproducible, so the
-   penalty is an artifact of *canonical* ordering, not of determinism itself.
+## Key results
+
+| # | Finding | Result |
+|---|---|---|
+| 1 | **Corridor constraint, not obstacle count, drives contention.** | Mean wait per robot is 12.5 → 12.0 → 48.0 steps as single-file cells rise 1% → 5% → 41%, although the obstacle share already grows from 22.7% to 36.1% between the first two layouts. |
+| 2 | **Reproducibility is cheap.** | Under unseeded tie-break entropy, standard PIBT reproduces 0/340 scenarios; a deterministic tie-break (PIBT-det) reproduces 340/340, at two orders of magnitude lower wait than the reservation baseline. |
+| 3 | **Canonical determinism costs throughput.** | −1.7% to −7.2% versus random tie-breaking on generated warehouse benchmarks (20–160 robots), and −3.5% to −9.8% on the official MovingAI `warehouse-10-20-10-2-1` map, worse on every seed. |
+| 4 | **A load-dispersing tie-break recovers it.** | PIBT-disp gains +2.6% to +7.1% over PIBT-det and matches random PIBT (−0.7% to +1.3%) while remaining bitwise reproducible. |
+
+Finding 1 uses the reservation baseline with 6 robots over 30 seeds per layout
+(finite regime). Findings 3–4 use the lifelong regime, where every robot always
+has a task.
 
 ## Planners
 
-| Planner | Tie-break | Reproducible? |
-|---|---|---|
-| **PIBT** | random | ❌ (unseeded) |
-| **PIBT-det** | canonical | ✅ |
-| **PIBT-disp** | load-dispersing hash | ✅ |
-| **reservation (ours)** | static ID-priority + recovery (slow reference) | ✅ |
-| **LaCAM / LaCAM-det** | validated solver + wrapper (see caveat) | ✅ / ❌ |
+| Planner | CLI name | Tie-break | Reproducible |
+|---|---|---|---|
+| Reservation baseline | `ours` | Robot ID order | Yes |
+| PIBT | `pibt` | Random | No |
+| PIBT-det | `pibt-det` | Canonical cell order | Yes |
+| PIBT-disp | `pibt-disp` | Hash of (agent, goal, cell) | Yes |
+| LaCAM | `lacam` | Random | No |
+| LaCAM-det | `lacam-det` | Canonical cell order | Yes |
 
-> **LaCAM caveat.** A complete, validated LaCAM solver is included
-> (`src/warehouse/lacam.py`; verified on ring-rotation instances). In the
-> lifelong warehouse regime its search rarely fires, so it coincides with PIBT
-> and is **not** an independent baseline here; the repo makes no
-> "generalises to LaCAM" claim. Future work.
+PIBT is Priority Inheritance with Backtracking; LaCAM is a lazy-constraint
+search over PIBT configurations. The reservation baseline plans BFS paths,
+resolves conflicts by lowest robot ID, and recovers from deadlocks after a
+timeout. The canonical cell order is up, right, down, left. *Reproducible* means repeated runs of a scenario produce identical trajectories
+even when the tie-break random stream is not fixed, which is the test used in
+the paper.
+
+**Note on LaCAM.** The implementation is complete and validated on
+ring-rotation instances that require all agents to move together. In the
+lifelong warehouse regime, however, its high-level search rarely triggers, so it
+behaves like PIBT; it is therefore not reported as an independent baseline.
+
+## Layouts
+
+| Layout | Size | Obstacles | Mean degree | Single-file cells | Structure |
+|---|---|---|---|---|---|
+| Small | 26&nbsp;×&nbsp;20 | 22.7% | 3.67 | 1% | Scattered racks, wide aisles |
+| Medium | 30&nbsp;×&nbsp;19 | 36.1% | 3.29 | 5% | Staggered rack rows, width-2 aisles |
+| Dense | 30&nbsp;×&nbsp;19 | 50.9% | 2.78 | 41% | Vertical stacks, width-1 aisles, central cross-corridor |
+
+A cell is *single-file* when it has at most two free neighbours. These three
+hand-designed maps (`maps/*.txt`) form the constraint gradient for Finding 1.
+The scale studies use warehouse maps in the standard MovingAI/Stern format
+(`maps/bench/`): generated `small` 48 × 32, `medium` 80 × 48, `large` 120 × 72
+and single-file `tight` 80 × 48, plus the official MovingAI
+`warehouse-10-20-10-2-1` (161 × 63) with its `.scen` scenarios.
 
 ## Architecture
 
-All planners share one simulator — a graph model, BFS distance computation, a
-task allocator (finite or lifelong pool), and a synchronous timestep loop —
-differing only in the coordination layer.
+All planners share one simulator (a graph model, BFS distance computation, a
+task allocator with a finite or lifelong task pool, and a synchronous timestep
+loop) and differ only in the coordination layer.
 
 ```mermaid
 %%{init: {"flowchart": {"htmlLabels": false, "curve": "linear"}} }%%
@@ -78,77 +112,61 @@ flowchart TD
     class M out;
 ```
 
-## Benchmarks
-
-- **Constraint-gradient layouts** (`maps/*.txt`) — three hand-designed maps of
-  rising corridor constraint (1% → 5% → 41% single-file cells): scattered racks,
-  staggered rows, and vertical stacks with a central cross-corridor.
-- **Warehouse-scale layouts** (`maps/bench/*.map`) in standard **MovingAI/Stern**
-  format, with **`.scen` support**. Drop the official MovingAI `warehouse-*.map`
-  and its `.scen` (renamed to the map's base name) into `maps/bench/` to run on
-  them directly.
-
 ## Repository layout
 
 ```
-src/warehouse/   grid (+ MovingAI .map), BFS planning, reservation,
-                 PIBT / PIBT-det / PIBT-disp, LaCAM solver + lifelong wrapper,
-                 scenario (.scen) loader, lifelong task model
-scripts/         experiment sweeps, aggregation + significance, figures,
-                 reproducibility + tie-break studies, benchmark-map generator
-tests/           headless test suite (35 tests, no GUI deps)
-maps/            hand-designed layouts; maps/bench/ for MovingAI-format maps
+src/warehouse/   simulator, grid (+ MovingAI .map), BFS planning, reservation
+                 baseline, PIBT / PIBT-det / PIBT-disp, LaCAM, scenario (.scen)
+                 loader, lifelong task model, 2D renderer
+scripts/         experiment sweeps, aggregation and significance tests,
+                 figures, reproducibility and tie-break studies
+tests/           headless test suite (35 tests)
+maps/            constraint-gradient layouts; maps/bench/ MovingAI-format maps
+images/          generated figures
+experiments/     generated metrics
 paper/           LaTeX source
-experiments/     generated metrics (regenerated by the scripts below)
 ```
 
 ## Quick start
 
 ```bash
-python3 -m venv .venv311 && source .venv311/bin/activate
-pip install -e ".[dev]"
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,viz]"     # viz = pygame + matplotlib (window and figures)
 
-# Single run with 2D visualization
-python -m warehouse --map maps/warehouse_medium.txt --robots 6
+# Interactive 2D simulation
+python -m warehouse --map maps/warehouse_dense.txt --robots 12
 
-# Constraint-gradient experiments and figures (Finding 1) -> experiments/, images/
+# Finding 1: constraint-gradient experiments and figures (experiments/, images/)
 python scripts/run_experiments.py --planners ours pibt pibt-det
 python scripts/aggregate_results.py experiments/metrics.csv --csv experiments/summary.csv
-python scripts/make_figures.py      # layouts (2D + 3D), trajectories, wait, deadlocks
+python scripts/make_figures.py
+python scripts/make_readme_figure.py
 
-# Reproducibility (Finding 2): unseeded tie entropy
+# Finding 2: reproducibility under unseeded tie-break entropy
 python scripts/reproducibility.py
 
-# Generate the benchmark-format warehouse maps
-python scripts/make_benchmark_maps.py
-
-# Tie-break trade-off at scale (Finding 3): canonical determinism vs. random
+# Finding 3: canonical vs. random tie-breaking at scale
 python scripts/scale_sweep.py \
     --maps warehouse-small warehouse-medium warehouse-tight \
     --fleets 20 40 60 80 100 --seeds 20 --repeats 12 \
     --repro-check --out experiments/scale.csv
 python scripts/aggregate_tiebreak.py experiments/scale.csv
 
-# Load-dispersing vs. canonical vs. random tie-break (Finding 4)
-python scripts/run_experiments.py --planners pibt-det pibt-disp pibt \
-    --out experiments/disp.csv
-python scripts/aggregate_results.py experiments/disp.csv
-
-# Same study on an OFFICIAL MovingAI benchmark
-#   put warehouse-10-20-10-2-1.map + .scen (matching names) in maps/bench/
+# Finding 3 on the official MovingAI benchmark
 python scripts/scale_sweep.py --maps warehouse-10-20-10-2-1 \
     --fleets 40 80 120 160 --seeds 15 --repeats 10 \
     --scenario --repro-check --out experiments/official.csv
 python scripts/aggregate_tiebreak.py experiments/official.csv
 ```
 
-On macOS use `python3 -m pip ...` if `pip` is not on your PATH.
+The benchmark maps in `maps/bench/` are included; `python
+scripts/make_benchmark_maps.py` regenerates the generated ones. On macOS, use
+`python3 -m pip` if `pip` is not on your `PATH`.
 
 ## Tests
 
 ```bash
-pip install -e ".[dev]"
-pytest        # 35 tests, headless, no GUI deps; CI on Python 3.10–3.13
+pytest        # 35 tests, headless; CI runs them on Python 3.10–3.13
 ```
 
 ## How to cite
@@ -165,4 +183,4 @@ pytest        # 35 tests, headless, no GUI deps; CI on Python 3.10–3.13
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT. See [`LICENSE`](LICENSE).
