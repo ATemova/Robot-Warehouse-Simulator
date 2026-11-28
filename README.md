@@ -85,32 +85,41 @@ and single-file `tight` 80 × 48, plus the official MovingAI
 
 ## Architecture
 
-All planners share one simulator (a graph model, BFS distance computation, a
-task allocator with a finite or lifelong task pool, and a synchronous timestep
-loop) and differ only in the coordination layer.
+Every planner runs on the same simulator core. Task allocation, path planning
+and the timestep update are shared code; only the coordination layer (dashed)
+is swapped between experiments. Any difference in the results therefore comes
+from coordination alone.
 
 ```mermaid
-%%{init: {"flowchart": {"htmlLabels": false, "curve": "linear"}} }%%
-flowchart TD
-    T["Task Allocator<br/>nearest-task, finite or lifelong pool"]
-    P["BFS Path Planner<br/>per-robot, canonical order"]
-    C["Coordination layer<br/>PIBT / PIBT-det / PIBT-disp / LaCAM / reservation"]
-    ENV["Simulator / Environment<br/>graph G=(V,E), synchronous timesteps"]
-    M["Metrics and Trace<br/>W, Q, reproducibility, tie stats to CSV"]
+flowchart TB
+    IN[/"Map and scenario<br/>.txt · .map · .scen"/]
 
-    T -->|tasks| P
-    P -->|paths| C
-    C -->|approved moves| ENV
-    ENV -->|goal reached| T
-    ENV --> M
+    subgraph CORE["Shared simulator core"]
+        direction LR
+        ALLOC["Task<br/>allocator"] -->|tasks| PLAN["BFS path<br/>planner"]
+        PLAN -->|paths| COORD["Coordination<br/>layer"]
+        COORD -->|moves| STEP["Timestep<br/>update"]
+        STEP -->|goal reached| ALLOC
+    end
 
-    classDef layer fill:#4c78c9,stroke:#dfe8fb,stroke-width:1px,color:#ffffff;
-    classDef env fill:#3f9e6b,stroke:#dff0e6,stroke-width:1px,color:#ffffff;
-    classDef out fill:#c9852f,stroke:#f7ecd8,stroke-width:1px,color:#ffffff;
-    class T,P,C layer;
-    class ENV env;
-    class M out;
+    IN --> CORE
+    CORE --> OUT[/"Metrics CSV<br/>wait · throughput · deadlocks"/]
+    CORE -.-> VIZ[/"2D / 3D renderer"/]
+
+    classDef swap stroke-width:2px,stroke-dasharray:5 3;
+    class COORD swap;
 ```
+
+| Component | Module | Responsibility |
+|---|---|---|
+| Grid and scenario loader | `grid.py`, `scenario.py` | Parses the hand-designed `.txt` layouts and MovingAI `.map` / `.scen` files into an occupancy graph |
+| Task allocator | `scheduler.py` | Gives each idle robot its nearest open task by BFS distance; ties go to the lower robot ID, then the earlier task. Supports a finite or a lifelong task pool |
+| Path planner | `pathfinding.py` | Single-agent BFS shortest paths, expanding neighbours in canonical order |
+| Coordination layer | `simulation.py`, `pibt.py`, `lacam_sim.py` | Turns proposed moves into a collision-free joint step: the reservation baseline (with deadlock recovery), PIBT, PIBT-det, PIBT-disp, or LaCAM |
+| Timestep update | `simulation.py` | Moves all robots synchronously, records pickups and deliveries, and passes new tasks back to the allocator |
+| Experiment runner | `experiments.py`, `scripts/` | Runs each seed × map × fleet × planner combination and writes per-run metrics to `experiments/*.csv` |
+| Renderers | `renderer.py`, `renderer3d.py` | Optional pygame 2D and Ursina 3D views; tests and experiments run without them |
+
 
 ## Repository layout
 
