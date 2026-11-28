@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/runs-fully%20reproducible-brightgreen?style=flat-square" />
 </p>
 
-# Multi-Robot Warehouse Coordination: A Reproducible Study
+# Corridor Constraint and the Reproducibility–Throughput Trade-off of Tie-Breaking in Multi-Robot Path Finding
 
 A deterministic, grid-based warehouse simulator for studying two questions in
 priority-based Multi-Agent Path Finding (MAPF): **what drives coordination
@@ -183,7 +183,7 @@ pytest        # 35 tests, headless; CI runs them on Python 3.10–3.13
 ```bibtex
 @misc{temova2026warehouse,
   author = {Anastasija Temova},
-  title  = {Corridor Constraint and the Reproducibility/Throughput Trade-off
+  title  = {Corridor Constraint and the Reproducibility--Throughput Trade-off
             of Tie-Breaking in Multi-Robot Path Finding},
   year   = {2026},
   url    = {https://github.com/ATemova/Robot-Warehouse-Simulator}
