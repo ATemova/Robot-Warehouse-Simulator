@@ -14,9 +14,9 @@ from warehouse import PIBTDetSimulation
 from warehouse.pibt import PIBTDispSimulation
 
 
-def _q(cls, mp, n=40, steps=150):
+def _q(cls, mp, n=40, steps=150, seed=0):
     with redirect_stdout(io.StringIO()):
-        s = cls(map_file=mp, seed=0, num_robots=n, algorithm="bfs",
+        s = cls(map_file=mp, seed=seed, num_robots=n, algorithm="bfs",
                 max_steps=steps, lifelong=True, tasks_per_robot=1)
         while s.time_step < steps:
             s.step()
@@ -65,11 +65,17 @@ def test_disp_reproducible_across_hash_seeds(mp):
     assert r0.stdout.strip() and r0.stdout.strip() == r1.stdout.strip()
 
 
-def test_disp_recovers_throughput_over_canonical(mp):
-    # On the constrained layout, dispersing should beat canonical determinism.
-    det = _q(PIBTDetSimulation, mp("dense"), n=40)
-    disp = _q(PIBTDispSimulation, mp("dense"), n=40)
-    assert disp >= det
+def test_disp_recovers_throughput_over_canonical():
+    # The recovery claim is made on the benchmark layouts (paper Table VII);
+    # `tight` is where the canonical penalty is largest. The claim is about
+    # average throughput, so compare totals over several seeds rather than
+    # one seed, which would make the test brittle to small simulator changes.
+    import os
+    mp = os.path.join(_root(), "maps", "bench", "warehouse-tight.map")
+    seeds = range(5)
+    det = sum(_q(PIBTDetSimulation, mp, n=40, seed=s) for s in seeds)
+    disp = sum(_q(PIBTDispSimulation, mp, n=40, seed=s) for s in seeds)
+    assert disp > det
 
 
 def _root():
