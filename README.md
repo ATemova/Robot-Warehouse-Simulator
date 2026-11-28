@@ -2,13 +2,14 @@
   <a href="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml">
     <img src="https://github.com/ATemova/Robot-Warehouse-Simulator/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
-  <img src="https://img.shields.io/badge/version-2.0.0-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/tests-35%20passing-brightgreen?style=flat-square" />
-  <img src="https://img.shields.io/badge/Python-3.10--3.13-blue?style=flat-square&logo=python" />
-  <img src="https://img.shields.io/badge/lint-ruff-black?style=flat-square&logo=ruff" />
-  <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" />
-  <img src="https://img.shields.io/badge/benchmarks-MovingAI%20supported-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/runs-fully%20reproducible-brightgreen?style=flat-square" />
+  <img src="https://img.shields.io/badge/version-2.0.0-8957e5?style=flat-square" alt="Version 2.0.0" />
+  <img src="https://img.shields.io/badge/tests-35%20passing-0d9488?style=flat-square" alt="35 tests passing" />
+  <img src="https://img.shields.io/badge/Python-3.10--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10-3.13" />
+  <a href="https://github.com/astral-sh/ruff">
+    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json&style=flat-square" alt="Ruff" />
+  </a>
+  <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" />
+  <img src="https://img.shields.io/badge/benchmarks-MovingAI-c2410c?style=flat-square" alt="MovingAI benchmarks" />
 </p>
 
 # Corridor Constraint and the Reproducibility–Throughput Trade-off of Tie-Breaking in Multi-Robot Path Finding
