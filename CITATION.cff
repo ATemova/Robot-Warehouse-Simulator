@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: >-
-  Deterministic Multi-Robot Warehouse Coordination Using
-  Reservation-Based Collision Avoidance and Deadlock Recovery
+  Corridor Constraint and the Reproducibility–Throughput Trade-off
+  of Tie-Breaking in Multi-Robot Path Finding
 authors:
   - family-names: Temova
     given-names: Anastasija
@@ -12,10 +12,11 @@ license: MIT
 url: "https://github.com/ATemova/Robot-Warehouse-Simulator"
 repository-code: "https://github.com/ATemova/Robot-Warehouse-Simulator"
 keywords:
+  - multi-agent path finding
   - multi-robot systems
-  - path planning
-  - collision avoidance
   - warehouse automation
-  - deadlock detection and recovery
-  - deterministic coordination
   - PIBT
+  - LaCAM
+  - tie-breaking
+  - reproducibility
+  - corridor constraint

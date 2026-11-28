@@ -5,6 +5,7 @@ from ursina import (
     Entity,
     Text,
     Ursina,
+    Vec2,
     Vec3,
     camera,
     color,
@@ -15,16 +16,16 @@ from ursina import (
     time as ursina_time,
 )
 
-_COL_FLOOR = color.rgb(0.75, 0.75, 0.75)
-_COL_OBSTACLE = color.rgb(0.35, 0.35, 0.35)
-_COL_AMBIENT = color.rgb(0.85, 0.85, 0.85)
+_COL_FLOOR = color.rgba(0.75, 0.75, 0.75, 1)
+_COL_OBSTACLE = color.rgba(0.35, 0.35, 0.35, 1)
+_COL_AMBIENT = color.rgba(0.85, 0.85, 0.85, 1)
 
 _ROBOT_PALETTE = [
-    color.rgb(0.90, 0.30, 0.30),
-    color.rgb(0.30, 0.55, 0.90),
-    color.rgb(0.30, 0.78, 0.45),
-    color.rgb(0.85, 0.65, 0.20),
-    color.rgb(0.70, 0.35, 0.80),
+    color.rgba(0.90, 0.30, 0.30, 1),
+    color.rgba(0.30, 0.55, 0.90, 1),
+    color.rgba(0.30, 0.78, 0.45, 1),
+    color.rgba(0.85, 0.65, 0.20, 1),
+    color.rgba(0.70, 0.35, 0.80, 1),
 ]
 
 DEFAULT_SIM_STEP = 0.5
@@ -61,22 +62,24 @@ class _SimController(Entity):
 
 class Renderer3D:
     def __init__(self, grid, sim_step=DEFAULT_SIM_STEP):
-        self.app = Ursina()
+        self.app = Ursina(
+            title="3D Multi-Agent Pathfinding",
+            borderless=False,
+            development_mode=False,
+        )
         self.grid = grid
         self.simulation = None
-
-        window.title = "3D Multi-Agent Pathfinding"
 
         self.robot_entities = {}
         self.path_entities = {}
         self._last_path_hash = {}
 
-        # Clean minimal HUD (no panel)
+        # Minimal HUD anchored to the top-left corner at any aspect ratio
         self._hud = Text(
             text="",
-            position=(-0.85, 0.45),
+            position=window.top_left + Vec2(0.03, -0.03),
             scale=1.1,
-            color=color.rgba(255, 255, 255, 200),
+            color=color.rgba(1, 1, 1, 0.85),
         )
 
         self._build_lighting()
@@ -150,9 +153,8 @@ class Renderer3D:
 
             # dim idle robots
             if r.state == "IDLE":
-                self.robot_entities[r.id].color = color.rgba(
-                    *self.robot_entities[r.id].color.rgb, 120
-                )
+                base = _ROBOT_PALETTE[(r.id - 1) % len(_ROBOT_PALETTE)]
+                self.robot_entities[r.id].color = color.rgba(base[0], base[1], base[2], 0.45)
             else:
                 self.robot_entities[r.id].color = _ROBOT_PALETTE[(r.id - 1) % len(_ROBOT_PALETTE)]
 
@@ -201,3 +203,4 @@ class Renderer3D:
 
     def run(self):
         self.app.run()
+

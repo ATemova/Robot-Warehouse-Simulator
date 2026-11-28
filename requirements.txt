@@ -5,5 +5,7 @@
 pygame>=2.5      # 2D visualization (renderer.py)
 matplotlib>=3.7  # result plots and paper figures (make_figures.py)
 
-# 3D visualization (renderer3d.py) is optional and needs Python 3.10+:
-#   pip install "ursina>=5,<6"
+# 3D visualization (renderer3d.py) is optional:
+#   pip install "ursina==7.0.0"
+# On macOS, Ursina 8 shaders do not compile (black 3D view); use Python 3.11
+# with "ursina==7.0.0" "panda3d==1.10.13".
