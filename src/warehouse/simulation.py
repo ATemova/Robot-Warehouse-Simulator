@@ -70,8 +70,11 @@ class Simulation:
 
         # Scenario mode: spawns and the goal pool come from an official
         # MovingAI .scen file, so runs match the published benchmark rather
-        # than using random spawns/tasks. The first num_robots start cells
-        # are the spawns; the scenario goals form the lifelong task pool.
+        # than using random spawns/tasks. The seed selects a block of agents:
+        # the agent list is rotated by seed * num_robots (wrapping), so seed 0
+        # uses the first num_robots agents and each further seed a different
+        # block. The rotated starts are the spawns; the rotated goals form the
+        # lifelong task pool.
         self._scen_goals = None
         self._scen_ptr = 0
         if scenario is not None:
@@ -80,6 +83,8 @@ class Simulation:
             if len(pairs) < num_robots:
                 raise RuntimeError(
                     f"Scenario has {len(pairs)} agents < num_robots={num_robots}")
+            offset = (seed * num_robots) % len(pairs)
+            pairs = pairs[offset:] + pairs[:offset]
             starts = [s for s, _ in pairs[:num_robots]]
             # keep only starts that are actually free on this map
             starts = [c for c in starts if self.grid.is_free(*c)]

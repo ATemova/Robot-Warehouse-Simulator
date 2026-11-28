@@ -24,11 +24,13 @@ import random
 import sys
 
 from warehouse import PIBTDetSimulation, PIBTSimulation, Simulation
+from warehouse.pibt import PIBTDispSimulation
 
 MAPS = ["small", "medium", "dense"]
 METHODS = [("ours", Simulation, False),
            ("pibt", PIBTSimulation, True),
-           ("pibt-det", PIBTDetSimulation, True)]
+           ("pibt-det", PIBTDetSimulation, True),
+           ("pibt-disp", PIBTDispSimulation, True)]
 
 
 def trace(cls, map_file, seed, robots, steps, tie_rng):
