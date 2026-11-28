@@ -7,7 +7,7 @@ name = "warehouse-coordination"
 version = "2.0.0"
 description = "Deterministic multi-robot warehouse coordination simulator"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Anastasija Temova" }]
 keywords = [
@@ -34,7 +34,7 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 # Pragmatic rule set for a research codebase: pyflakes + a few bug-catchers,

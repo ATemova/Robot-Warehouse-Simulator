@@ -1,3 +1,8 @@
+NOTE: exploratory log, measured on the PREVIOUS small/medium/dense layouts
+(replaced in this repo's later revision of maps/*.txt). The numbers below are
+kept for history and are not regenerated; the paper's tie-break results use
+the benchmark layouts in maps/bench/ instead.
+
 QUESTION 1 - Does deterministic tie-breaking ever hurt PIBT?
 ============================================================
 

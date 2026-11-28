@@ -4,7 +4,7 @@
   </a>
   <img src="https://img.shields.io/badge/version-2.0.0-blue?style=flat-square" />
   <img src="https://img.shields.io/badge/tests-35%20passing-brightgreen?style=flat-square" />
-  <img src="https://img.shields.io/badge/Python-3.9--3.13-blue?style=flat-square&logo=python" />
+  <img src="https://img.shields.io/badge/Python-3.10--3.13-blue?style=flat-square&logo=python" />
   <img src="https://img.shields.io/badge/lint-ruff-black?style=flat-square&logo=ruff" />
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" />
   <img src="https://img.shields.io/badge/benchmarks-MovingAI%20supported-blue?style=flat-square" />
@@ -80,7 +80,9 @@ flowchart TD
 
 ## Benchmarks
 
-- **Constraint-gradient layouts** (`maps/*.txt`) — small hand-designed maps.
+- **Constraint-gradient layouts** (`maps/*.txt`) — three hand-designed maps of
+  rising corridor constraint (1% → 5% → 41% single-file cells): scattered racks,
+  staggered rows, and vertical stacks with a central cross-corridor.
 - **Warehouse-scale layouts** (`maps/bench/*.map`) in standard **MovingAI/Stern**
   format, with **`.scen` support**. Drop the official MovingAI `warehouse-*.map`
   and its `.scen` (renamed to the map's base name) into `maps/bench/` to run on
@@ -108,6 +110,11 @@ pip install -e ".[dev]"
 
 # Single run with 2D visualization
 python -m warehouse --map maps/warehouse_medium.txt --robots 6
+
+# Constraint-gradient experiments and figures (Finding 1) -> experiments/, images/
+python scripts/run_experiments.py --planners ours pibt pibt-det
+python scripts/aggregate_results.py experiments/metrics.csv --csv experiments/summary.csv
+python scripts/make_figures.py      # layouts (2D + 3D), trajectories, wait, deadlocks
 
 # Reproducibility (Finding 2): unseeded tie entropy
 python scripts/reproducibility.py
@@ -141,7 +148,7 @@ On macOS use `python3 -m pip ...` if `pip` is not on your PATH.
 
 ```bash
 pip install -e ".[dev]"
-pytest        # 35 tests, headless, no GUI deps; CI on Python 3.9–3.13
+pytest        # 35 tests, headless, no GUI deps; CI on Python 3.10–3.13
 ```
 
 ## How to cite
